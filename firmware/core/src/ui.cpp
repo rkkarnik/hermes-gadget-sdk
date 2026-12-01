@@ -199,7 +199,7 @@ EdgeRing edge_ring(const UiModel& m) {
   switch (m.screen) {
     case Screen::Thinking: if (m.animate) comet(24, kBlue); break;
     case Screen::Responding:
-      if (m.speaking && m.animate) comet(40, kAccent);
+      if (m.speaking && m.animate && !m.speak_line) comet(40, kAccent);  // speak_line: the level line instead
       break;
     case Screen::Boot:
     case Screen::Connecting: if (m.animate) comet(24, kAccent); break;
@@ -301,7 +301,10 @@ uint32_t hero_anim_key(const UiModel& m) {
     case Screen::Updating:
       if (m.animate) h.val((m.frame / 2) % 4);
       break;
-    case Screen::Responding: h.val((m.frame / 2) % 3); break;
+    case Screen::Responding:
+      h.val((m.frame / 2) % 3);
+      if (m.speak_line && m.speaking) h.val(m.out_level / 5);  // the level line moves in 5% steps
+      break;
     default: break;
   }
   return h.get();
@@ -1978,7 +1981,14 @@ void Ui::draw_hero(Canvas& c, const UiModel& m) {
       break;
     }
     case Screen::Responding:
-      if (m.speaking) {
+      if (m.speaking && m.speak_line && panel_.round) {
+        // speak_line: a horizontal line near the bottom of the glass that widens from the centre
+        // with the reply's loudness, over a dim track, instead of the waves and the ring's comet.
+        const int ly = y1 - 6 * s, lt = std::max(2, s + 1);
+        const int max_half = w * 3 / 10, half = std::max(2 * s, max_half * std::min<int>(100, m.out_level) / 100);
+        c.fill_rect(w / 2 - max_half, ly, 2 * max_half, lt, kAccentDim);
+        c.fill_rect(w / 2 - half, ly, 2 * half, lt, kAccent);
+      } else if (m.speaking) {
         // Start outside the face outline so the waves read as sound, not as lines on her cheek.
         waves(mx + size * a.mouth.x / 1000, my + size * a.mouth.y / 1000, -1, 3,
               static_cast<int>((m.frame / 2) % 3), kAccent, kAccentDim, 130);
@@ -2587,7 +2597,7 @@ void Ui::draw_clock(const UiModel& m) {
   // The ring's ticks go on with the clock: each push paints them, turned with this minute's
   // shift (edge_ring), and a new second moves only the dot (draw_frame, update_ring).
   const uint32_t key = Hash().add(m.clock_time).add(m.clock_date).val(m.clock_minute).val(m.shift_step).val(m.lang)
-                           .add(m.face ? m.face->hash : std::string()).get();
+                           .add(m.face ? m.face->hash : std::string()).val(m.clock_icon).get();
   if (valid_ && full_face_ == FullFace::Clock && key == face_hash_) return;  // invalidate() repaints it too
   full_face_ = FullFace::Clock;
   face_hash_ = key;
@@ -2604,6 +2614,7 @@ void Ui::draw_clock(const UiModel& m) {
   // The profile's face where it has one, like the Ready screen and the alarm:
   // the 96 px bitmap where it fits, else the 64 px one, else none.
   auto face_at = [&m](int size) {
+    if (!m.clock_icon) return mascot::Bitmap{};  // clock_icon off: the time and the date alone
     const mascot::Bitmap b = mascot::pick(size, mascot::Frame::Idle, m.face);
     return b.size == size ? b : mascot::Bitmap{};
   };

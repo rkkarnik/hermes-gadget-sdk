@@ -149,7 +149,7 @@ On a round display, a thin ring just inside the glass edge shows what the device
 - **Firmware update:** an amber arc over a dim amber track shows the part of the image received. It is full while the device restarts.
 - **Running timer:** the countdown arc, amber over dim amber, shrinking clockwise from 12 o'clock.
 - **Thinking:** a blue comet laps the ring every 2.4 seconds.
-- **Speaking:** an amber comet laps the ring every 4 seconds.
+- **Speaking:** an amber comet laps the ring every 4 seconds. With `set speak_line on`, the ring stays empty and a horizontal line near the bottom of the glass widens from the centre with the loudness of the reply, over a dim track. The line follows the audio as it arrives, a little ahead of the speaker.
 - **Starting up and connecting:** an amber comet, one lap every 2.4 seconds.
 
 Anything else shows no ring. A recording, an update or a battery screen takes the ring from a running timer while it lasts, and the timer's arc comes back after it. Screens not in the list, such as settings, cards and the dashboard, still show the timer's arc while a timer runs.
@@ -213,7 +213,7 @@ Ask Hermes for a timer, for example "set a pasta timer for nine minutes". Hermes
 
 Any board with a display can show a large clock when there is nothing else on the screen: an idle Ready screen, online and paired, after `clock` seconds of rest. It is off by default. Turn it on with the **Clock face** settings item (Off, 30 s, 1 min, 2 min, 5 min) or on the console with `set clock 60` (0 turns it off, or 5..3600 seconds).
 
-The face shows the time and the date, with the mascot (or the profile's own face, where Hermes sends one) above them, at 70 percent of the brightness setting, and shifts by a few pixels each minute to spare the panel. On a round screen, the ring shows the 60 marks and a dot for the seconds; each minute the marks and the dot turn with the face's shift, to as much as 2 degrees either side of their place, so the marks do not stay lit on the same pixels. Anything on screen keeps it away: speech or a reply from Hermes, a card or a picture shown until dismissed, a question, a notice, a running timer, the alarm, the low-battery warning, or the settings menu. When the last of them is gone, the rest starts again.
+The face shows the time and the date, with the mascot (or the profile's own face, where Hermes sends one) above them unless `set clock_icon off` leaves the time and the date alone, at 70 percent of the brightness setting, and shifts by a few pixels each minute to spare the panel. On a round screen, the ring shows the 60 marks and a dot for the seconds; each minute the marks and the dot turn with the face's shift, to as much as 2 degrees either side of their place, so the marks do not stay lit on the same pixels. Anything on screen keeps it away: speech or a reply from Hermes, a card or a picture shown until dismissed, a question, a notice, a running timer, the alarm, the low-battery warning, or the settings menu. When the last of them is gone, the rest starts again.
 
 A quick tap brings Ready back and does nothing else. A hold still talks, a swipe down still cancels, and the buttons work as on Ready; the PWR key turns a lit clock's screen off. The screen timeout still applies on top: the clock first dims, then goes dark, and the next input wakes to Ready.
 

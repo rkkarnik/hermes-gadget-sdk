@@ -85,7 +85,7 @@ constexpr uint32_t kBackoffMs[] = {1000, 2000, 4000, 8000, 15000, 30000};
 constexpr size_t kBackoffSteps = sizeof(kBackoffMs) / sizeof(kBackoffMs[0]);
 
 const char* const kSettingKeys[] = {"name", "server", "token", "talk_mode", "volume", "brightness", "screen_timeout", "battery_display", "battery_estimate", "language", "wifi_ssid", "wifi_pass",
-                                    "face_down_sleep", "clock", "time_format", "touch_wake", "battery_alert", "battery_alert_sound", "charging_notice", "charging_sound", "charged_notice", "charged_sound", "double_home", "wake_talk", "touch_talk", "profile_grid", "wifi_deep_sleep", "animation", "sd_log"};
+                                    "face_down_sleep", "clock", "time_format", "touch_wake", "battery_alert", "battery_alert_sound", "charging_notice", "charging_sound", "charged_notice", "charged_sound", "double_home", "wake_talk", "touch_talk", "profile_grid", "wifi_deep_sleep", "animation", "sd_log", "clock_icon", "speak_line"};
 
 // NVS limits storage keys to 15 characters; keep the public setting name unchanged.
 std::string_view setting_storage_key(std::string_view key) {
@@ -272,6 +272,8 @@ void App::load_settings() {
   }
   clock_after_ms_ = static_cast<uint32_t>(std::max(0, std::min(3600, std::atoi(setting("clock", "0").c_str())))) * 1000;
   clock_24h_ = setting("time_format", "24h") != "12h";
+  clock_icon_ = setting("clock_icon", "on") != "off";
+  speak_line_ = setting("speak_line", "off") == "on";
   tailnet_on_ = profile_.tailnet && setting("tailnet", "off") == "on";
   tailnet_key_ = profile_.tailnet ? setting("ts_key") : std::string();
   if (face_down_) return;  // a face-down screen stays dark until the gadget is turned over
@@ -1362,6 +1364,16 @@ void App::stop_playback() {
 
 bool App::speaking() const { return hal_.speaker && (in_stream_ >= 0 || hal_.speaker->busy()); }
 
+// The reply's loudness for the speak_line level line: each received packet's level, with a
+// fall of a quarter per packet so the line eases down between words instead of snapping. It
+// follows the packets as they arrive, which run a little ahead of the speaker's buffer.
+void App::note_out_level(const int16_t* samples, size_t count) {
+  if (!speak_line_ || count == 0) return;
+  const uint8_t now_level = level_percent(rms(samples, count));
+  const uint8_t fallen = static_cast<uint8_t>(out_level_ * 3 / 4);
+  out_level_ = std::max(now_level, fallen);
+}
+
 void App::on_transport_binary(const uint8_t* data, size_t len) {
   last_rx_ = now();
   traffic_at_ = now();
@@ -1383,12 +1395,16 @@ void App::on_transport_binary(const uint8_t* data, size_t len) {
       constexpr size_t kMaxPacketMs = 120;  // the longest Opus packet
       pcm_buf_.resize(static_cast<size_t>(in_rate_) * kMaxPacketMs / 1000);  // the stream's rate, not the profile's
       const int n = hal_.speaker_decoder->decode(f.payload, f.payload_len, pcm_buf_.data(), pcm_buf_.size());
-      if (n > 0) hal_.speaker->write(pcm_buf_.data(), static_cast<size_t>(n));
+      if (n > 0) {
+        note_out_level(pcm_buf_.data(), static_cast<size_t>(n));
+        hal_.speaker->write(pcm_buf_.data(), static_cast<size_t>(n));
+      }
       return;
     }
     size_t n = f.payload_len / 2;
     pcm_buf_.resize(n);
     std::memcpy(pcm_buf_.data(), f.payload, n * 2);  // payload may be unaligned
+    note_out_level(pcm_buf_.data(), n);
     hal_.speaker->write(pcm_buf_.data(), n);
     return;
   }
@@ -2871,6 +2887,10 @@ void App::update_model() {
   m.scroll = scroll_;
   m.level = level_;
   m.speaking = speaking();
+  if (!m.speaking) out_level_ = 0;
+  m.out_level = out_level_;
+  m.speak_line = speak_line_;
+  m.clock_icon = clock_icon_;
   m.color_test = false;
   m.settings_hold = settings_hold_live();
   m.timer_permille = timer_permille();
@@ -3505,6 +3525,10 @@ std::string App::console(std::string_view raw) {
       return "@error clock must be 0 (off) or 5..3600 seconds";
     if (key == "time_format" && !value.empty() && value != "12h" && value != "24h")
       return "@error time_format must be 12h or 24h";
+    if (key == "clock_icon" && !value.empty() && value != "on" && value != "off")
+      return "@error clock_icon must be on or off";
+    if (key == "speak_line" && !value.empty() && value != "on" && value != "off")
+      return "@error speak_line must be on or off";
     if (key == "tailnet" && !value.empty() && value != "on" && value != "off")
       return "@error tailnet must be on or off";
     if (key == "ts_key" && !value.empty() && !valid_tailnet_key(value))

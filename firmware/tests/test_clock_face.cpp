@@ -439,3 +439,15 @@ TEST("clock face: a small round panel keeps a 64 px icon") {
   const Box& icon = bands.front();
   CHECK(icon.y1 - icon.y0 + 1 <= 64);
 }
+
+TEST("clock face: with clock_icon off the face draws no icon, only the time and the date") {
+  Face with(466, 466, true), without(466, 466, true);
+  with.ui.render(clock_model(0));
+  hg::UiModel m = clock_model(0);
+  m.clock_icon = false;
+  without.ui.render(m);
+  const std::vector<Box> icon_bands = text_bands(with), plain_bands = text_bands(without);
+  CHECK(plain_bands.size() < icon_bands.size());  // the icon's band is gone
+  CHECK(count_of(without, kText) < count_of(with, kText));  // its ink with it
+  CHECK(plain_bands.back().y0 == icon_bands.back().y0);  // the time keeps its place on the glass
+}

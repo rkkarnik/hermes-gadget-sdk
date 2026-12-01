@@ -874,3 +874,33 @@ TEST("ring: the battery strip sits below the band's inner edge, in the same rows
   p.ui.render(m);
   CHECK(strip(p) == plain);  // the strip did not move
 }
+
+TEST("ring: with speak_line on, speaking has no comet and a level line widens with the reply's loudness") {
+  auto lit_width = [](const Panel& p, int row) {
+    int n = 0;
+    for (int x = 0; x < p.w; ++x)
+      if (p.at(x, row) == kAccent) ++n;  // the line's lit part, not its dim track
+    return n;
+  };
+  auto line_row = [&](const Panel& p) {  // the lowest row with a wide run of bright ink
+    for (int y = p.h - 1; y >= 0; --y)
+      if (lit_width(p, y) >= 8) return y;
+    return -1;
+  };
+  Panel quiet(466, 466), loud(466, 466);
+  hg::UiModel m = ring_model(Screen::Responding, 5);
+  m.speaking = true;
+  m.speak_line = true;
+  m.headline = "Speaking";
+  m.out_level = 5;
+  quiet.ui.render(m);
+  m.out_level = 90;
+  loud.ui.render(m);
+  const int ox = loud.square_origin(), side = loud.ui.area().width;
+  for (int y = 0; y < loud.h; ++y)
+    for (int x = 0; x < loud.w; ++x)
+      if (loud.in_band(x, y) && (x < ox || x >= ox + side)) CHECK_EQ(loud.at(x, y), loud.bg());  // no comet
+  const int row = line_row(loud);
+  CHECK(row > loud.h / 2);  // under the caption, in the lower half of the glass
+  CHECK(lit_width(loud, row) > 2 * lit_width(quiet, row));  // louder is wider
+}

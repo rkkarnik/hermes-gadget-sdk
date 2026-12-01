@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Two display settings for a quieter round face. `clock_icon off` leaves the resting clock with the time and the date and no face above them. `speak_line on` replaces the speaking comet on round panels with a horizontal level line under the caption that widens with the reply's loudness; the level is each received audio packet's RMS, eased down by a quarter a packet. Host tests only; not yet run on a board.
+
 - A partial physical report for the ESP32-S3-BOX-3 (ILI9342/GT911 revision, one unit, from craftyshaun): boot, both codecs, pairing across a reboot, complete voice turns, multiple profiles and profile pictures work, and the GT911 read without errors (touch coordinates not checked). The port stays experimental. [Hardware validation](docs/hardware-validation.md#espressif-esp32-s3-box-3-partial-physical-report) (#335)
 - Forwarding an unspoken message to `speech_overflow_target` imports Hermes's `send_message` tool from `gateway.outbound.send`, where Hermes `main` moved it on 2026-11-16 (NousResearch/hermes-agent@f8acc26), and falls back to `tools.send_message_tool` on releases before the move. In the daily run against Hermes `main`, the old import failed. [Hermes integration](docs/hermes-integration.md#scheduled-delivery)
 - PlatformIO builds pin the `espressif32` platform at 8.0.0 (ESP-IDF 6.1.0). It was unpinned, so the 9.0.0 release on 2026-11-30 moved every PlatformIO build to ESP-IDF 6.1.1, and the M5Stack CoreS3 image grew to 1787 KB of its 1984 KB slot, under the 10% free the size check requires. Found by @anzhen9 in #339. [Development](docs/development.md#test-suites)
