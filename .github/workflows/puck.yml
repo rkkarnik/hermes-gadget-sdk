@@ -1,0 +1,47 @@
+name: Puck firmware
+
+# Fork-only: builds the M5Stack StopWatch ("Puck") image from the puck branch, so it can be
+# flashed without a local toolchain. Same build and packaging steps as ci.yml's esp32 job.
+
+on:
+  push:
+    branches: [puck]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: puck-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stopwatch:
+    name: StopWatch firmware
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6
+        with:
+          path: ~/.platformio
+          key: platformio-${{ runner.os }}-${{ hashFiles('firmware/esp32/platformio.ini', 'firmware/esp32/main/idf_component.yml') }}
+      - name: Install PlatformIO
+        run: pip install platformio==6.2.0
+      - name: Build
+        working-directory: firmware/esp32
+        run: pio run -e m5stack-stopwatch
+      - name: Package
+        working-directory: firmware/esp32
+        run: python tools/package_release.py --board m5stack-stopwatch --out dist
+      - name: Keep the images
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
+        with:
+          name: puck-firmware-${{ github.sha }}
+          path: firmware/esp32/dist/
+          if-no-files-found: error
