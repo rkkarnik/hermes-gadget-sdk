@@ -275,6 +275,16 @@ class App {
   void show_page(Page p);
   // A tap on a page: the stopwatch starts or stops, the level takes its zero.
   void page_tap();
+  // The status sheet: a swipe down on the Clock, Stopwatch or Level page (or CANCEL on the Clock
+  // and Level pages) opens it; a swipe up, any key or 10 s without a touch closes it. A drag that
+  // starts on a slider sets brightness or volume, applied as it moves and saved on lift; a tap on
+  // a slider sets it there.
+  bool status_open() const { return status_open_; }
+  void open_status();
+  void close_status();
+  bool status_slider_hit(int x, int y) const;
+  void status_slide(int x, int y);  // a finger on a slider (drag or tap): applies the level now
+  void status_lift();               // saves what the slide set
   // Stopwatch: elapsed milliseconds and its laps (oldest first).
   uint32_t stopwatch_ms() const;
   const std::vector<uint32_t>& stopwatch_laps() const { return sw_laps_; }
@@ -375,6 +385,8 @@ class App {
   std::function<void(std::string_view key)> on_setting_changed;
   // The name of the Wi-Fi network the device is on, or empty; for `wifi list`.
   std::function<std::string()> current_wifi;
+  // The Wi-Fi link now, for the status sheet: {joined, ssid, rssi, ip}. Read every two seconds while it shows.
+  std::function<json::Value()> link_info;
   // Adds the port's facts to the console's `diag` report: memory, reset reason,
   // radio, which drivers came up.
   std::function<void(json::Value& report)> on_diag;
@@ -594,7 +606,8 @@ class App {
   void pages_tick();
   void page_model(UiModel& m);
   // A key on a page: true when the page took it.
-  bool page_button(Button button, bool pressed);
+  bool page_button(Button button, bool pressed, bool touch);
+  void status_model(UiModel& m);
   void add_alarm_actions();
   void alarms_tick();
   void load_day_alarms();
@@ -1022,6 +1035,14 @@ class App {
   std::vector<DayAlarm> day_alarms_;
   uint32_t day_alarm_next_id_ = 1;
   int last_alarm_minute_ = -1;  // minute of the day last checked, so an alarm fires once
+  bool status_open_ = false;
+  bool status_key_closed_ = false;  // a key closed the sheet: its release is swallowed
+  uint32_t status_at_ = 0;       // the sheet's last touch: it closes 10 s after
+  int8_t status_slider_ = -1;    // the slider a finger moves (0 brightness, 1 volume)
+  uint32_t link_at_ = 0;         // when link_info was last read
+  std::string link_ssid_, link_ip_;
+  int link_rssi_ = 0;
+  bool link_joined_ = false;
 
   // the face's expression (app_face.cpp): RAM only
   mascot::Expression expression_ = mascot::Expression::Neutral;

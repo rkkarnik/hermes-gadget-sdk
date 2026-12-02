@@ -1030,6 +1030,8 @@ void set_parts(const Parts& parts);
 void log_boot_summary();
 // The port's half of the console's `diag` report (hg::App::on_diag).
 void report(hg::json::Value& r);
+// The Wi-Fi link now: joined, ssid, rssi, channel and ip (the status sheet, `pages on`).
+hg::json::Value wifi_link();
 // A whole `@diag` reply from the port alone, for when the app task doesn't answer:
 // memory, tasks, events, touch and the last crash. Safe from any task.
 std::string report_without_app();

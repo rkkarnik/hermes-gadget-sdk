@@ -17,6 +17,7 @@
 //                      when it starts on it), a tap changes the row under it; with a
 //                      hardware check running, a tap and a swipe down are TALK and CANCEL
 //   swipe down         a CANCEL press and release (discard, close, stop, "no")
+//   status sheet       (pages on) a swipe up closes it; a drag or a tap on a slider sets it
 //
 // With the touch_talk setting off, holds and taps press TALK only where it doesn't
 // record (settings, a question, a ringing alarm); elsewhere they do nothing, and the
@@ -54,7 +55,7 @@ class TouchGestures {
   void tick(uint32_t now_ms);
 
  private:
-  enum class State : uint8_t { Idle, Pending, Settings, Picker, PickerDrag, Side, List, ListDrag, Camera, Choice, ChoiceDrag, ChoiceScroll, Talk, Swipe, Ignored };
+  enum class State : uint8_t { Idle, Pending, Settings, Picker, PickerDrag, Side, List, ListDrag, Camera, Choice, ChoiceDrag, ChoiceScroll, Talk, Swipe, Ignored, Status, StatusSlide };
   void press(Button b);
   void release(Button b);
 

@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw, ImageFont
 FACES = [
     # name, file, characters, target height of "0" (time) or "H" (date) in pixels
     ("time", "InterDisplay-Regular.otf", "0123456789:.", 72, "0"),
-    ("date", "InterDisplay-Regular.otf", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 :.-", 20, "H"),
+    ("date", "InterDisplay-Regular.otf", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 :.-%'", 20, "H"),
 ]
 
 

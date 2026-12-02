@@ -174,6 +174,7 @@ EdgeRing edge_ring(const UiModel& m) {
     case Screen::Widget:
     case Screen::Stopwatch:
     case Screen::Level:
+    case Screen::Status:
       return r;
     case Screen::Clock:
       if (m.timer_permille >= 0) break;  // a running timer's arc, in place of the ticks (pages)
@@ -374,6 +375,7 @@ const char* screen_name(Screen s) {
     case Screen::Choice: return "choice";
     case Screen::Stopwatch: return "stopwatch";
     case Screen::Level: return "level";
+    case Screen::Status: return "status";
   }
   return "unknown";
 }
@@ -615,6 +617,10 @@ void Ui::draw_frame(const UiModel& m) {
   }
   if (m.screen == Screen::Level) {
     draw_level(m);
+    return;
+  }
+  if (m.screen == Screen::Status) {
+    draw_status(m);
     return;
   }
   if (m.screen == Screen::Widget) {
@@ -949,6 +955,7 @@ void Ui::draw_indicator(Canvas& c, const UiModel& m, int cx, int cy, int r) {
     case Screen::Widget:
     case Screen::Stopwatch:
     case Screen::Level:
+    case Screen::Status:
       break;
   }
 }
@@ -2896,6 +2903,111 @@ void Ui::draw_level(const UiModel& m) {
     if (!m.hint.empty())
       panel.text(cx - Canvas::text_width(m.hint, s) / 2, ty + df.height + 6 * s, m.hint, s, kDim);
     draw_page_dots(panel, m);
+  });
+}
+
+
+// The status sheet's rows, from the top of the panel, in hundredths of its height: the battery's
+// number, its word, Wi-Fi, Hermes, the alarm, the two sliders' labels, and the small print.
+namespace {
+constexpr int kStBattery = 10, kStBatteryWord = 27, kStWifi = 35, kStLink = 41, kStAlarm = 47;
+constexpr int kStSlider[2] = {55, 68};
+constexpr int kStSmall = 83;
+constexpr int kStBarGap = 20;  // pixels from a slider's label to its bar's middle, at scale 1
+}  // namespace
+
+int Ui::status_slider_level(int i, int x) const {
+  (void)i;
+  const int W = panel_.width;
+  const int half = std::min(160, W * 34 / 100);
+  const int x0 = W / 2 - half, x1 = W / 2 + half;
+  return std::clamp((x - x0) * 100 / std::max(1, x1 - x0), 0, 100);
+}
+
+int Ui::status_slider_at(const UiModel& m, int x, int y) const {
+  if (m.screen != Screen::Status) return -1;
+  const int s = layout_.scale, H = panel_.height, W = panel_.width;
+  const int half = std::min(160, W * 34 / 100);
+  if (x < W / 2 - half - 24 * s || x > W / 2 + half + 24 * s) return -1;
+  for (int i = 0; i < 2; ++i) {
+    if ((i == 0 ? m.st_brightness : m.st_volume) < 0) continue;
+    const int bar_y = H * kStSlider[i] / 100 + kStBarGap * s;
+    if (std::abs(y - bar_y) <= 18 * s) return i;  // the bar and a finger's width around it
+  }
+  return -1;
+}
+
+void Ui::draw_status(const UiModel& m) {
+  const uint32_t key = Hash().val(m.st_battery).val(m.st_charging).add(m.st_wifi).val(m.st_bars).add(m.st_link)
+                           .val(m.st_link_ok).add(m.st_alarm).add(m.st_small).val(m.st_brightness).val(m.st_volume)
+                           .val(m.st_active).val(m.lang).get();
+  if (valid_ && full_face_ == FullFace::Status && key == face_hash_) return;
+  full_face_ = FullFace::Status;
+  face_hash_ = key;
+  valid_ = true;
+  const clock_font::Face& tf = clock_font::time_face;
+  const clock_font::Face& df = clock_font::date_face;
+  const int s = layout_.scale;
+  const int W = panel_.width, H = panel_.height, cx = W / 2;
+  auto row = [H](int hundredths) { return H * hundredths / 100; };
+  // A line in the clock's small glyphs where they cover it, else the 5x7 font.
+  auto line = [&](Canvas& c, const std::string& text, int y, uint16_t ink) {
+    if (text.empty()) return;
+    if (clock_font::covers(df, text) && clock_font::width(df, text) <= W - 80 * s)
+      clock_font::draw(c, df, cx - clock_font::width(df, text) / 2, y, text, ink, bg_);
+    else
+      c.text(cx - Canvas::text_width(text, s + 1) / 2, y, text, s + 1, ink);
+  };
+  const int half = std::min(160, W * 34 / 100);
+  each_window(0, H, [&](int, int) {
+    Canvas c = panel_canvas();
+    c.fill_rect(0, 0, W, H, bg_);
+    // The battery: its number large, the word under it green while it charges.
+    if (m.st_battery >= 0) {
+      const std::string n = std::to_string(m.st_battery);
+      const int nw = clock_font::width(tf, n);
+      const uint16_t ink = m.st_charging ? kGreen : m.st_battery <= 15 ? kRed : kText;
+      clock_font::draw(c, tf, cx - (nw + 4 * s) / 2, row(kStBattery), n, ink, bg_);
+      clock_font::draw(c, df, cx + nw / 2 + 2 * s, row(kStBattery) + tf.height - df.height, "%", kDim, bg_);
+      line(c, m.st_charging ? "CHARGING" : "BATTERY", row(kStBatteryWord), m.st_charging ? kGreen : kDim);
+    } else {
+      line(c, "NO BATTERY READING", row(kStBatteryWord), kDim);
+    }
+    // Wi-Fi: the name, and four bars after it.
+    {
+      const int y = row(kStWifi);
+      const bool smooth = clock_font::covers(df, m.st_wifi);
+      const int tw = smooth ? clock_font::width(df, m.st_wifi) : Canvas::text_width(m.st_wifi, s + 1);
+      const int bw = 4 * s, gap = 2 * s, bars_w = 4 * bw + 3 * gap;
+      const int x = cx - (tw + 8 * s + bars_w) / 2;
+      if (smooth) clock_font::draw(c, df, x, y, m.st_wifi, kText, bg_);
+      else c.text(x, y, m.st_wifi, s + 1, kText);
+      const int bx = x + tw + 8 * s, base = y + df.height;
+      for (int i = 0; i < 4; ++i) {
+        const int h = df.height * (i + 1) / 4;
+        c.fill_rect(bx + i * (bw + gap), base - h, bw, h, i < m.st_bars ? kText : kFaint);
+      }
+    }
+    line(c, m.st_link, row(kStLink), m.st_link_ok ? kGreen : kAccent);
+    line(c, m.st_alarm, row(kStAlarm), kAccent);
+    // The sliders: a label with the level, a bar that fills to it and a knob; brighter while held.
+    const char* names[2] = {"BRIGHTNESS", "VOLUME"};
+    const int8_t levels[2] = {m.st_brightness, m.st_volume};
+    for (int i = 0; i < 2; ++i) {
+      if (levels[i] < 0) continue;
+      const int y = row(kStSlider[i]);
+      const bool held = m.st_active == i;
+      line(c, std::string(names[i]) + " " + std::to_string(levels[i]), y, held ? kText : kDim);
+      const int by = y + kStBarGap * s, bh = 6 * s;
+      const int x0 = cx - half, fill = 2 * half * levels[i] / 100;
+      c.fill_round_rect(x0, by - bh / 2, 2 * half, bh, bh / 2, kFaint);
+      if (fill > 0) c.fill_round_rect(x0, by - bh / 2, std::max(bh, fill), bh, bh / 2, kAccent);
+      c.fill_circle(x0 + fill, by, held ? 10 * s : 7 * s, held ? kText : kAccent);
+    }
+    if (!m.st_small.empty())
+      c.text(cx - Canvas::text_width(m.st_small, s) / 2, row(kStSmall), m.st_small, s, kDim);
+    // The way back, at the bottom: a short bar like a sheet's handle.
+    c.fill_round_rect(cx - 18 * s, H - 16 * s, 36 * s, 3 * s, s, kFaint);
   });
 }
 

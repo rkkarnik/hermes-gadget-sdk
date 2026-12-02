@@ -306,6 +306,8 @@ void log_boot_summary() {
     ESP_LOGI(TAG, "kept %u bytes of log from before the %s", static_cast<unsigned>(g_previous.size()), g_ended);
 }
 
+hg::json::Value wifi_link() { return wifi(); }
+
 void report(hg::json::Value& r) {
   report_common(r);
   hg::json::Value parts = hg::json::Value::object();

@@ -49,6 +49,7 @@ enum class Screen : uint8_t {
   Choice,     // a question with a list of answers (`items`), one picked by touch or the keys
   Stopwatch,  // the stopwatch page (`pages on`): `sw_time`, `sw_laps`, `sw_running`
   Level,      // the level page (`pages on`): the tilt in `level_x`, `level_y`
+  Status,     // the status sheet over a page (`pages on`): battery, Wi-Fi, Hermes, alarm, two sliders
 };
 
 enum class Link : uint8_t { Offline, Network, Connecting, Online };
@@ -198,6 +199,17 @@ struct UiModel {
   // whether it reads from a zero the user set.
   int16_t level_x = 0, level_y = 0;
   bool level_zeroed = false;
+  // Screen::Status: the battery (-1: none) and whether it charges; the network and its signal in
+  // bars (0..4); Hermes's link and the next alarm as lines; the sliders' levels (-1: the board
+  // has no such control) and the one a finger holds (-1: none); and a line of small print.
+  int8_t st_battery = -1;
+  bool st_charging = false;
+  std::string st_wifi;
+  uint8_t st_bars = 0;
+  std::string st_link, st_alarm, st_small;
+  bool st_link_ok = false;
+  int8_t st_brightness = -1, st_volume = -1;
+  int8_t st_active = -1;
 };
 
 struct UiLayout {
@@ -271,6 +283,10 @@ class Ui {
   // (0: the code does not fit), and the largest code version that fits there (0: none).
   static bool card_rich(const UiModel& m) { return !m.items.empty() || m.card_progress >= 0 || m.card_qr; }
   int card_lines(const UiModel& m) const;
+  // The status sheet's sliders: which one (0 brightness, 1 volume) a point is on, with room
+  // around the bar for a finger, or -1; and the level 0..100 at x along slider `i`.
+  int status_slider_at(const UiModel& m, int x, int y) const;
+  int status_slider_level(int i, int x) const;
   int card_rows(const UiModel& m) const;
   int card_qr_scale(int modules) const;
   int card_qr_version() const;
@@ -412,6 +428,7 @@ class Ui {
   void draw_stopwatch(const UiModel& m);     // pages
   void draw_level(const UiModel& m);
   void draw_page_dots(Canvas& panel, const UiModel& m);
+  void draw_status(const UiModel& m);
   std::string sw_drawn_;                     // the stopwatch time last painted
   Display& display_;
   DisplayInfo panel_;
@@ -461,7 +478,7 @@ class Ui {
   // The screen that owns the whole panel right now, and the hash of what it drew.
   // Leaving it repaints everything (draw_frame); each face repaints when the flag
   // is not itself, so Clock -> Alarm -> Clock in one minute still redraws.
-  enum class FullFace : uint8_t { None, Alarm, Clock, Battery, Widget, Stopwatch, Level };
+  enum class FullFace : uint8_t { None, Alarm, Clock, Battery, Widget, Stopwatch, Level, Status };
   FullFace full_face_ = FullFace::None;
   uint32_t face_hash_ = 0;
 };

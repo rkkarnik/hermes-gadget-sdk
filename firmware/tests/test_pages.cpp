@@ -468,3 +468,112 @@ TEST("alarms: a weekday alarm does not ring on a Saturday, and stays") {
   CHECK(r.app.model().screen != Screen::Alarm);
   CHECK_EQ(r.app.day_alarms().size(), size_t(1));
 }
+
+TEST("status: a swipe down on the clock opens the sheet, a swipe up closes it, and a key closes it too") {
+  Rig r(true);
+  r.fake.wall = kTuesday;
+  r.fake.wall_ok = true;
+  r.online();
+  r.app.console("set pages on");
+  r.advance(200);
+  hg::TouchGestures touch(r.app);
+  auto swipe = [&](int dy) {
+    touch.update(true, 233, 233, r.fake.clock);
+    r.advance(20);
+    touch.update(true, 234, 233 + dy / 2, r.fake.clock);
+    r.advance(20);
+    touch.update(true, 235, 233 + dy, r.fake.clock);
+    r.advance(20);
+    touch.update(false, 0, 0, r.fake.clock);
+    r.advance(150);
+  };
+  swipe(120);  // down
+  CHECK(r.app.status_open());
+  CHECK_EQ(r.app.model().screen, Screen::Status);
+  CHECK_EQ(r.app.model().st_link, std::string("HERMES CONNECTED"));
+  swipe(-120);  // up
+  CHECK(!r.app.status_open());
+  CHECK_EQ(r.app.model().screen, Screen::Clock);
+  swipe(120);
+  CHECK(r.app.status_open());
+  r.app.on_button(hg::Button::Cancel, true);  // a key closes it, and its release opens nothing
+  r.app.on_button(hg::Button::Cancel, false);
+  CHECK(!r.app.status_open());
+  CHECK(!r.fake.mic_on);
+}
+
+TEST("status: it closes by itself 10 s after the last touch") {
+  Rig r(true);
+  r.fake.wall = kTuesday;
+  r.fake.wall_ok = true;
+  r.online();
+  r.app.console("set pages on");
+  r.app.show_page(Page::Level);
+  r.app.open_status();
+  r.idle(9000);
+  CHECK(r.app.status_open());
+  r.idle(2000);
+  CHECK(!r.app.status_open());
+  CHECK(r.app.page() == Page::Level);
+}
+
+TEST("status: a drag along the brightness slider applies it as it moves and saves it on lift") {
+  Rig r(true);
+  r.fake.wall = kTuesday;
+  r.fake.wall_ok = true;
+  r.online();
+  r.app.console("set pages on");
+  r.app.open_status();
+  r.advance(200);
+  CHECK(r.app.model().st_brightness >= 0);
+  // Find the brightness slider's row: the first y from the middle down that hits slider 0.
+  int bar_y = -1;
+  for (int y = 200; y < 400 && bar_y < 0; ++y)
+    if (r.app.status_slider_hit(233, y)) bar_y = y + 6;
+  CHECK(bar_y > 0);
+  hg::TouchGestures touch(r.app);
+  touch.update(true, 233, bar_y, r.fake.clock);  // the middle: 50 percent
+  r.advance(20);
+  touch.update(true, 200, bar_y + 2, r.fake.clock);
+  r.advance(20);
+  touch.update(true, 150, bar_y + 3, r.fake.clock);
+  r.advance(20);
+  CHECK_EQ(r.app.model().st_active, int8_t(0));
+  CHECK(r.fake.brightness > 0 && r.fake.brightness < 50);
+  CHECK(r.fake.kv.count("brightness") == 0);  // not saved while the finger is down
+  touch.update(false, 0, 0, r.fake.clock);
+  r.advance(100);
+  CHECK(r.fake.kv.count("brightness") == 1);
+  CHECK(r.app.status_open());
+  // A swipe up that starts on the slider closes the sheet and leaves the level alone.
+  const std::string saved = r.fake.kv["brightness"];
+  touch.update(true, 233, bar_y, r.fake.clock);
+  r.advance(20);
+  touch.update(true, 233, bar_y - 60, r.fake.clock);
+  r.advance(20);
+  touch.update(true, 233, bar_y - 120, r.fake.clock);
+  r.advance(20);
+  touch.update(false, 0, 0, r.fake.clock);
+  r.advance(100);
+  CHECK(!r.app.status_open());
+  CHECK_EQ(r.fake.kv["brightness"], saved);
+}
+
+TEST("status: on the stopwatch a swipe down opens the sheet, and the CANCEL key still takes the lap") {
+  Rig r(true);
+  r.fake.wall = kTuesday;
+  r.fake.wall_ok = true;
+  r.online();
+  r.app.console("set pages on");
+  r.app.show_page(Page::Stopwatch);
+  r.app.page_tap();  // start
+  r.advance(500);
+  r.app.on_button(hg::Button::Cancel, true);
+  r.app.on_button(hg::Button::Cancel, false);
+  CHECK_EQ(r.app.stopwatch_laps().size(), size_t(1));
+  CHECK(!r.app.status_open());
+  r.app.on_button(hg::Button::Cancel, true, true);  // a swipe down
+  r.app.on_button(hg::Button::Cancel, false, true);
+  CHECK(r.app.status_open());
+  CHECK_EQ(r.app.stopwatch_laps().size(), size_t(1));
+}

@@ -1904,7 +1904,7 @@ void App::on_button(Button button, bool pressed, bool touch) {
     return;
   }
   // A page other than Hermes's takes TALK and CANCEL for its own (app_pages.cpp): nothing records there.
-  if (page_button(button, pressed)) {
+  if (page_button(button, pressed, touch)) {
     update_model();
     return;
   }

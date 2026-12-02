@@ -66,6 +66,13 @@ void TouchGestures::update(bool touching, int x, int y, uint32_t now_ms) {
         break;
       case State::Talk: release(Button::Talk); break;
       case State::Swipe: release(Button::Cancel); break;
+      case State::Status:  // a tap: on a slider it sets the level there
+        if (app_.status_slider_hit(x0_, y0_)) {
+          app_.status_slide(x0_, y0_);
+          app_.status_lift();
+        }
+        break;
+      case State::StatusSlide: app_.status_lift(); break;
       default: break;
     }
     state_ = State::Idle;
@@ -80,7 +87,8 @@ void TouchGestures::update(bool touching, int x, int y, uint32_t now_ms) {
     if (app_.wake_display()) { state_ = State::Ignored; return; }
     app_.mark_reply_read();  // what was on screen, before a notice over the reply closes
     app_.close_notices_for_input();  // a low battery alert goes, and the touch acts on what is under it
-    state_ = app_.profile_picker_open() ? State::Picker
+    state_ = app_.status_open() ? State::Status
+              : app_.profile_picker_open() ? State::Picker
               : app_.choice_touch_live() ? State::Choice
               : !from_clock_ && app_.settings_title_hit(x, y) ? State::Settings
               : app_.settings_list_live() ? State::List
@@ -187,6 +195,20 @@ void TouchGestures::update(bool touching, int x, int y, uint32_t now_ms) {
         tick(now_ms);
       }
       break;
+    case State::Status:  // a swipe up closes the sheet; sideways from a slider moves it; else nothing
+      if (-dy >= cfg_.swipe_px && std::abs(dx) < -dy) {
+        state_ = State::Ignored;
+        app_.close_status();
+      } else if (std::abs(dx) > cfg_.slop_px && std::abs(dx) > std::abs(dy) && app_.status_slider_hit(x0_, y0_)) {
+        state_ = State::StatusSlide;
+        app_.status_slide(x0_, y0_);  // the slider the finger started on
+        app_.status_slide(x, y0_);
+      } else if (std::abs(dx) > cfg_.slop_px || std::abs(dy) > cfg_.slop_px) {
+        if (std::abs(dy) >= std::abs(dx) && dy < 0) break;  // perhaps still a swipe up
+        state_ = State::Ignored;
+      }
+      break;
+    case State::StatusSlide: app_.status_slide(x, y0_); break;
     case State::Talk:
       if (swiped_down) {
         // Swiping down while holding throws the recording away. A whole CANCEL

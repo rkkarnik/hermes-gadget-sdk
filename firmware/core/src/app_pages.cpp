@@ -26,6 +26,7 @@
 
 #include "hg/app.hpp"
 #include "hg/font.hpp"
+#include "hg/tones.hpp"
 
 namespace hg {
 namespace {
@@ -34,6 +35,8 @@ constexpr uint32_t kPageHomeMs = 60000;  // the Hermes and Level pages' return h
 constexpr size_t kMaxLaps = 99;
 constexpr size_t kLapsShown = 3;
 constexpr size_t kMaxAlarmLabelCols = 40;
+constexpr uint32_t kStatusCloseMs = 10000;  // the status sheet closes this long after its last touch
+constexpr uint32_t kLinkReadMs = 2000;       // the Wi-Fi link is read this often while it shows
 constexpr const char* kDayNames[7] = {"sun", "mon", "tue", "wed", "thu", "fri", "sat"};
 
 std::string sw_text(uint32_t ms, bool tenths) {
@@ -191,8 +194,19 @@ void App::page_tap() {
   update_model();
 }
 
-bool App::page_button(Button button, bool pressed) {
+bool App::page_button(Button button, bool pressed, bool touch) {
   if (!page_showing() || mode_ != Mode::Idle || prompt_showing()) return false;
+  if (status_open_) {  // any key closes the sheet; its release does nothing after
+    if (pressed && !touch) {
+      close_status();
+      status_key_closed_ = true;
+    }
+    return true;
+  }
+  if (status_key_closed_ && !pressed && !touch) {
+    status_key_closed_ = false;
+    return true;
+  }
   if (button == Button::Talk) {
     if (pressed) page_tap();
     return true;
@@ -200,6 +214,12 @@ bool App::page_button(Button button, bool pressed) {
   if (button == Button::Cancel) {
     if (pressed) return true;  // it acts on release, as CANCEL does elsewhere
     page_since_ = now();
+    // A swipe down opens the status sheet on every page; the CANCEL key does too, except on the
+    // stopwatch, where it takes the lap.
+    if (touch || page_ != Page::Stopwatch) {
+      open_status();
+      return true;
+    }
     if (page_ == Page::Stopwatch) {
       if (sw_running_) {
         if (sw_laps_.size() >= kMaxLaps) sw_laps_.erase(sw_laps_.begin());
@@ -209,8 +229,6 @@ bool App::page_button(Button button, bool pressed) {
         sw_laps_.clear();
       }
       update_model();
-    } else if (page_ != Page::Clock) {
-      show_page(Page::Clock);
     }
     return true;
   }
@@ -224,7 +242,22 @@ void App::pages_tick() {
   }
   if (!pages_) return;
   if (mode_ != Mode::Idle) {
+    if (status_open_) close_status();
     if (page_ != Page::Hermes) show_page(Page::Hermes);  // a turn, or speech Hermes sends
+    return;
+  }
+  if (status_open_) {
+    page_since_ = now();
+    if (status_slider_ < 0 && static_cast<int32_t>(now() - status_at_) >= static_cast<int32_t>(kStatusCloseMs)) {
+      close_status();
+    } else if (link_info && static_cast<int32_t>(now() - link_at_) >= static_cast<int32_t>(kLinkReadMs)) {
+      link_at_ = now();
+      const json::Value l = link_info();
+      link_joined_ = l["joined"].as_bool(false);
+      link_ssid_ = std::string(l["ssid"].str_or(""));
+      link_ip_ = std::string(l["ip"].str_or(""));
+      link_rssi_ = static_cast<int>(l["rssi"].as_int(0));
+    }
     return;
   }
   if (page_ != Page::Hermes && page_ != Page::Level) return;
@@ -245,6 +278,10 @@ void App::page_model(UiModel& m) {
   using i18n::Msg;
   m.page_count = kPageCount;
   m.page_index = static_cast<uint8_t>(page_);
+  if (status_open_ && page_ != Page::Hermes) {
+    status_model(m);
+    return;
+  }
   switch (page_) {
     case Page::Hermes:
       return;  // the Ready screen as it is
@@ -279,6 +316,100 @@ void App::page_model(UiModel& m) {
       return;
     }
   }
+}
+
+// --------------------------------------------------------------------------
+// The status sheet
+
+void App::open_status() {
+  if (!pages_ || page_ == Page::Hermes) return;
+  status_open_ = true;
+  status_at_ = now();
+  status_slider_ = -1;
+  link_at_ = now() - kLinkReadMs;  // read the link on the next tick
+  if (ui_) ui_->invalidate();
+  update_model();
+}
+
+void App::close_status() {
+  if (!status_open_) return;
+  if (status_slider_ >= 0) status_lift();
+  status_open_ = false;
+  if (ui_) ui_->invalidate();
+  update_model();
+}
+
+bool App::status_slider_hit(int x, int y) const {
+  return status_open_ && ui_ && ui_->status_slider_at(model_, x, y) >= 0;
+}
+
+void App::status_slide(int x, int y) {
+  if (!status_open_ || !ui_) return;
+  status_at_ = now();
+  if (status_slider_ < 0) status_slider_ = static_cast<int8_t>(ui_->status_slider_at(model_, x, y));
+  if (status_slider_ < 0) return;
+  // Steps of 5, as in the settings menu; never darker than 5 percent.
+  int level = (ui_->status_slider_level(status_slider_, x) + 2) / 5 * 5;
+  if (status_slider_ == 0) {
+    level = std::max(5, level);
+    if (level != brightness_) {
+      brightness_ = static_cast<uint8_t>(level);
+      apply_backlight();
+    }
+  } else if (hal_.speaker && level != volume_) {
+    volume_ = static_cast<uint8_t>(level);
+    hal_.speaker->set_volume(volume_);
+  }
+  update_model();
+}
+
+void App::status_lift() {
+  const int slider = status_slider_;
+  status_slider_ = -1;
+  status_at_ = now();
+  if (slider == 0) {
+    console("set brightness " + std::to_string(brightness_));
+  } else if (slider == 1) {
+    console("set volume " + std::to_string(volume_));
+    // A short tick at the new level, so the change can be heard.
+    static constexpr Tone kTick[] = {{1320, 70, 0, 9000}};
+    play_tones(kTick, 1);
+  }
+  update_model();
+}
+
+void App::status_model(UiModel& m) {
+  m.screen = Screen::Status;
+  m.hero = false;
+  m.hint.clear();
+  m.st_battery = -1;
+  m.st_charging = false;
+  if (const auto percent = display_battery_percent()) {
+    m.st_battery = static_cast<int8_t>(std::min<int>(*percent, 100));
+    m.st_charging = power_status_ && (power_status_->charging == true || power_status_->external_power == true);
+  }
+  if (link_joined_ && !link_ssid_.empty()) {
+    m.st_wifi = link_ssid_;
+    const int r = link_rssi_;
+    m.st_bars = static_cast<uint8_t>(r >= -55 ? 4 : r >= -65 ? 3 : r >= -72 ? 2 : r >= -80 ? 1 : 0);
+  } else {
+    m.st_wifi = network_up_ ? network_detail_ : std::string("NO WI-FI");
+    m.st_bars = 0;
+  }
+  std::string name = agent_name_;
+  for (char& c : name) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  m.st_link_ok = phase_ == Phase::Online && paired_;
+  m.st_link = name + (m.st_link_ok                 ? " CONNECTED"
+                      : phase_ == Phase::Online    ? " NOT PAIRED"
+                      : network_up_                ? " CONNECTING"
+                                                   : " OFFLINE");
+  m.st_alarm = timer_running_ ? tr(i18n::Msg::TimerLeft, {timer_left_text()}) : next_day_alarm_text();
+  const bool backlight = hal_.display && hal_.display->info().has_backlight;
+  m.st_brightness = backlight ? static_cast<int8_t>(brightness_) : int8_t(-1);
+  m.st_volume = hal_.speaker ? static_cast<int8_t>(volume_) : int8_t(-1);
+  m.st_active = status_slider_;
+  // The firmware and the address: what a glance at a misbehaving gadget wants first.
+  m.st_small = profile_.firmware + (link_ip_.empty() ? std::string() : "  " + link_ip_);
 }
 
 // --------------------------------------------------------------------------
