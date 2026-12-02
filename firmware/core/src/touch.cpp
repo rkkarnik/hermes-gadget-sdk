@@ -34,6 +34,10 @@ void TouchGestures::update(bool touching, int x, int y, uint32_t now_ms) {
         if (from_clock_) break;  // Ready came back at touch-down; a tap does nothing else
         // A long press that didn't become TALK (touch_talk off) isn't a tap: it opens nothing on lift.
         if (!app_.touch_presses_talk() && static_cast<int32_t>(now_ms - t0_) >= static_cast<int32_t>(kTapMaxMs)) break;
+        if (app_.page_showing()) {  // a page's own tap: the stopwatch, the level, the clock's way to Hermes
+          app_.page_tap();
+          break;
+        }
         if (app_.show_reply_text()) break;  // the caption under the talking face gives way to the text
         if (on_name_) {  // a quick tap on the name opens the grid, or does nothing while it can't
           app_.open_profile_picker();
@@ -53,6 +57,7 @@ void TouchGestures::update(bool touching, int x, int y, uint32_t now_ms) {
       case State::Side:  // a sideways swipe: travel enough, and more sideways than down or up
         if (std::abs(dx_) >= cfg_.swipe_px && std::abs(dx_) > 2 * std::abs(dy_)) {
           if (in_picker_) app_.profile_page_step(dx_ < 0 ? 1 : -1);  // the next page comes in from the right
+          else if (app_.page_swipe_live()) app_.page_step(dx_ < 0 ? 1 : -1);  // pages: the next from the right
           else if (app_.widgets_showing()) app_.widget_step(dx_ > 0 ? 1 : -1);  // further left, or back towards Ready
           else if (app_.widgets_open()) break;  // a question or an alert came over them meanwhile
           else if (dx_ < 0) app_.open_profile_picker();  // from right to left, as the grid's next page
@@ -170,8 +175,8 @@ void TouchGestures::update(bool touching, int x, int y, uint32_t now_ms) {
         // Neither a hold nor a downward swipe yet: a sideways one may open the profile grid (from
         // right to left) or the widgets (from left to right), or page the widgets; wait for a
         // clear swipe, else ignore.
-        if (std::abs(dx) >= std::abs(dy) && !from_clock_ &&
-            (app_.widgets_showing() || (dx < 0 ? app_.profile_swipe_opens() : app_.widgets_can_open()))) {
+        if (std::abs(dx) >= std::abs(dy) && (!from_clock_ || app_.page_swipe_live()) &&
+            (app_.page_swipe_live() || app_.widgets_showing() || (dx < 0 ? app_.profile_swipe_opens() : app_.widgets_can_open()))) {
           state_ = State::Side;
           in_picker_ = false;
           dx_ = dx, dy_ = dy;

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Pages and time-of-day alarms.** `set pages on` turns the idle screen into four pages a sideways swipe turns: Clock (home, with the next alarm or a running timer under the date), Hermes (the only page that records), Stopwatch (start, stop, laps, reset) and Level (a bubble level from the motion sensor, zeroed by a tap). The Hermes and Level pages go back to the Clock after the resting delay. New device actions `alarm.set`, `alarm.list` and `alarm.cancel` keep up to 10 alarms (once, daily, weekdays, weekends or named days) in storage, so they survive a restart; at their minute they ring like a timer, headed ALARM. The clock glyphs gain `.`, `:` and `-` for the new faces. Host tests and host renders only; not yet run on a board. [Pages](docs/using-gadget.md#pages), [Alarms](docs/using-gadget.md#alarms)
 - New `agent_name` setting (up to 16 characters, `Hermes` by default): the Ready greeting becomes "Hi, I'm" and that name, and the reply, card and boot screens use it as their header. A Hermes profile's own name still wins in the greeting. Host tests only.
 - Round panels draw the resting clock's time and date in anti-aliased Inter Display glyphs (Regular weight, tabular digits, 72 px) instead of the scaled 5x7 font, falling back to it for text the glyphs don't cover or that doesn't fit. Host-rendered only; not yet seen on a board.
 - `mascot off` leaves the face off the hero screens: the caption moves to the middle of the glass and the ring alone shows listening, thinking and speaking. Host tests only.

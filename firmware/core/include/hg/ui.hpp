@@ -47,6 +47,8 @@ enum class Screen : uint8_t {
   Charging,   // plugged in: the same face in green with a bolt; no bar and no headline without a level
   Charged,    // a full battery: the same face in green, full
   Choice,     // a question with a list of answers (`items`), one picked by touch or the keys
+  Stopwatch,  // the stopwatch page (`pages on`): `sw_time`, `sw_laps`, `sw_running`
+  Level,      // the level page (`pages on`): the tilt in `level_x`, `level_y`
 };
 
 enum class Link : uint8_t { Offline, Network, Connecting, Online };
@@ -184,6 +186,18 @@ struct UiModel {
   std::string clock_time, clock_date;
   uint8_t clock_minute = 0;
   uint8_t clock_second = 0;
+  // Pages (`pages on`): the page shown among `page_count`, as dots near the bottom; 0: no dots.
+  uint8_t page_index = 0, page_count = 0;
+  // Screen::Clock: the next time-of-day alarm under the date ("ALARM 7:00"), empty for none.
+  std::string clock_alarm;
+  // Screen::Stopwatch: the time shown, whether it runs, and the latest laps, newest first.
+  std::string sw_time;
+  bool sw_running = false;
+  std::vector<std::string> sw_laps;
+  // Screen::Level: the tilt in tenths of a degree, +x to the right, +y towards the top, and
+  // whether it reads from a zero the user set.
+  int16_t level_x = 0, level_y = 0;
+  bool level_zeroed = false;
 };
 
 struct UiLayout {
@@ -395,6 +409,10 @@ class Ui {
   void draw_clock(const UiModel& m);
   void draw_widget(const UiModel& m);
   void draw_battery_face(const UiModel& m);  // LowBattery, Charging, Charged
+  void draw_stopwatch(const UiModel& m);     // pages
+  void draw_level(const UiModel& m);
+  void draw_page_dots(Canvas& panel, const UiModel& m);
+  std::string sw_drawn_;                     // the stopwatch time last painted
   Display& display_;
   DisplayInfo panel_;
   DisplayInfo info_;
@@ -443,7 +461,7 @@ class Ui {
   // The screen that owns the whole panel right now, and the hash of what it drew.
   // Leaving it repaints everything (draw_frame); each face repaints when the flag
   // is not itself, so Clock -> Alarm -> Clock in one minute still redraws.
-  enum class FullFace : uint8_t { None, Alarm, Clock, Battery, Widget };
+  enum class FullFace : uint8_t { None, Alarm, Clock, Battery, Widget, Stopwatch, Level };
   FullFace full_face_ = FullFace::None;
   uint32_t face_hash_ = 0;
 };

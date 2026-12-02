@@ -258,6 +258,35 @@ class App {
   const std::string& agent_profile() const { return agent_profile_; }
   // The resting clock face is up: the time, the date and the mascot.
   bool clock_showing() const { return clock_showing_; }
+  // Pages (the `pages` setting, off by default; app_pages.cpp). With it on, the idle screen is
+  // one of four pages a sideways swipe turns: the clock (home), the Hermes page (the only one
+  // that talks), a stopwatch and a level. Questions, replies, alarms and the rest still come up
+  // over any of them, and a turn that starts shows the Hermes page.
+  enum class Page : uint8_t { Clock, Hermes, Stopwatch, Level };
+  static constexpr int kPageCount = 4;
+  bool pages_on() const { return pages_; }
+  Page page() const { return page_; }
+  // A page, not the Hermes one, is what the screen shows: taps and keys act on it.
+  bool page_showing() const;
+  // Whether a sideways swipe that starts now turns the page.
+  bool page_swipe_live() const;
+  // +1 the next page (a swipe from right to left), -1 the one before; wraps around.
+  void page_step(int dir);
+  void show_page(Page p);
+  // A tap on a page: the stopwatch starts or stops, the level takes its zero.
+  void page_tap();
+  // Stopwatch: elapsed milliseconds and its laps (oldest first).
+  uint32_t stopwatch_ms() const;
+  const std::vector<uint32_t>& stopwatch_laps() const { return sw_laps_; }
+  // Time-of-day alarms (app_pages.cpp), kept in storage under `alarms`.
+  struct DayAlarm {
+    uint32_t id = 0;
+    uint8_t hour = 0, minute = 0;
+    uint8_t days = 0;  // bit 0 Sunday .. bit 6 Saturday; 0: once, then it is removed
+    std::string label;
+  };
+  static constexpr size_t kMaxDayAlarms = 10;
+  const std::vector<DayAlarm>& day_alarms() const { return day_alarms_; }
   // touch_wake off: a dark screen ignores the touchscreen until a key lights it.
   bool touch_wake() const { return touch_wake_; }
   bool touch_ignored() const { return !touch_wake_ && display_sleeping_; }
@@ -560,6 +589,18 @@ class App {
   json::Value timer_value() const;      // the `timer` object of status and timer.status
   void start_alarm();
   void dismiss_alarm();
+  // pages and time-of-day alarms (app_pages.cpp)
+  void load_pages_settings();
+  void pages_tick();
+  void page_model(UiModel& m);
+  // A key on a page: true when the page took it.
+  bool page_button(Button button, bool pressed);
+  void add_alarm_actions();
+  void alarms_tick();
+  void load_day_alarms();
+  bool save_day_alarms();
+  json::Value day_alarms_value() const;
+  std::string next_day_alarm_text() const;
   // the face's expression (app_face.cpp)
   void add_face_actions();
   // False with `error` for an unknown name, or for `timed` seconds outside 1..3600.
@@ -966,6 +1007,21 @@ class App {
   uint32_t next_beep_at_ = 0;
   std::string timer_label_;
   std::vector<int16_t> beep_pcm_;  // built on the first beep
+  bool alarm_is_day_ = false;      // the alarm on screen is a time-of-day one, not a timer
+
+  // pages (app_pages.cpp)
+  bool pages_ = false;
+  Page page_ = Page::Clock;
+  uint32_t page_since_ = 0;  // the last input on the current page, for the return home
+  bool sw_running_ = false;
+  uint32_t sw_start_ = 0, sw_accum_ = 0;
+  std::vector<uint32_t> sw_laps_;
+  int32_t level_f_[3] = {0, 0, 1000};  // the accelerometer, smoothed, in milli-g
+  int16_t level_zero_[2] = {0, 0};     // tenths of a degree taken as level
+  bool level_zeroed_ = false;
+  std::vector<DayAlarm> day_alarms_;
+  uint32_t day_alarm_next_id_ = 1;
+  int last_alarm_minute_ = -1;  // minute of the day last checked, so an alarm fires once
 
   // the face's expression (app_face.cpp): RAM only
   mascot::Expression expression_ = mascot::Expression::Neutral;

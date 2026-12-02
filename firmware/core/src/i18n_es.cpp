@@ -248,6 +248,9 @@ const Entry kSpanish[] = {
     // Timers
     {Msg::TimerLeft, "Quedan {0}"},
     {Msg::TimerDone, "TIEMPO AGOTADO"},
+    {Msg::AlarmDone, "ALARMA"},
+    {Msg::StopwatchReady, "Toca para empezar"},
+    {Msg::LevelZeroed, "Calibrado"},
     {Msg::TapScreenToStop, "Toca la pantalla: detener"},
     // The resting clock's date: weekday, day and month
     {Msg::ClockDate, "{0} {2} {1}"},

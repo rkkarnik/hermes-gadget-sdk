@@ -60,6 +60,7 @@ void App::add_timer_actions() {
     timer_total_ms_ = static_cast<uint32_t>(s) * 1000u;
     timer_end_ = now() + timer_total_ms_;
     timer_label_ = name;
+    alarm_is_day_ = false;
     if (alarm_) dismiss_alarm();  // one repaint: the alarm goes and the new timer's arc comes
     else update_model();
     result.set("seconds", s).set("label", name);
@@ -177,6 +178,7 @@ void App::dismiss_alarm() {
   // and never cut a reply that is still draining after its stream ended.
   const bool beeping = alarm_ringing_ && in_stream_ < 0 && hal_.speaker && hal_.speaker->busy();
   alarm_ = alarm_ringing_ = false;
+  alarm_is_day_ = false;
   if (beeping) hal_.speaker->abort();
   if (ui_) ui_->invalidate();  // the alarm painted the whole panel
   update_model();

@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 
@@ -171,8 +172,11 @@ EdgeRing edge_ring(const UiModel& m) {
     case Screen::Charging:
     case Screen::Charged:
     case Screen::Widget:
+    case Screen::Stopwatch:
+    case Screen::Level:
       return r;
     case Screen::Clock:
+      if (m.timer_permille >= 0) break;  // a running timer's arc, in place of the ticks (pages)
       r.kind = EdgeRing::Kind::Ticks;
       r.colour = kAccent;
       r.second = static_cast<uint8_t>(m.clock_second % 60);
@@ -368,6 +372,8 @@ const char* screen_name(Screen s) {
     case Screen::Charging: return "charging";
     case Screen::Charged: return "charged";
     case Screen::Choice: return "choice";
+    case Screen::Stopwatch: return "stopwatch";
+    case Screen::Level: return "level";
   }
   return "unknown";
 }
@@ -601,6 +607,14 @@ void Ui::draw_frame(const UiModel& m) {
   }
   if (m.screen == Screen::LowBattery || m.screen == Screen::Charging || m.screen == Screen::Charged) {
     draw_battery_face(m);
+    return;
+  }
+  if (m.screen == Screen::Stopwatch) {
+    draw_stopwatch(m);
+    return;
+  }
+  if (m.screen == Screen::Level) {
+    draw_level(m);
     return;
   }
   if (m.screen == Screen::Widget) {
@@ -933,6 +947,8 @@ void Ui::draw_indicator(Canvas& c, const UiModel& m, int cx, int cy, int r) {
     case Screen::Charging:
     case Screen::Charged:
     case Screen::Widget:
+    case Screen::Stopwatch:
+    case Screen::Level:
       break;
   }
 }
@@ -2606,7 +2622,8 @@ void Ui::draw_clock(const UiModel& m) {
   // The ring's ticks go on with the clock: each push paints them, turned with this minute's
   // shift (edge_ring), and a new second moves only the dot (draw_frame, update_ring).
   const uint32_t key = Hash().add(m.clock_time).add(m.clock_date).val(m.clock_minute).val(m.shift_step).val(m.lang)
-                           .add(m.face ? m.face->hash : std::string()).val(m.clock_icon).get();
+                           .add(m.face ? m.face->hash : std::string()).val(m.clock_icon)
+                           .add(m.clock_alarm).val(m.page_index).val(m.page_count).get();
   if (valid_ && full_face_ == FullFace::Clock && key == face_hash_) return;  // invalidate() repaints it too
   full_face_ = FullFace::Clock;
   face_hash_ = key;
@@ -2747,11 +2764,138 @@ void Ui::draw_clock(const UiModel& m) {
         clock_font::draw(panel, df, cx + dx - clock_font::width(df, m.clock_date) / 2, date_y + dy, m.clock_date, kDim, bg_);
       else if (ds && Canvas::text_width(m.clock_date, ds) <= avail(date_y, date_y + Canvas::line_height(ds)))
         panel.text(cx + dx - Canvas::text_width(m.clock_date, ds) / 2, date_y + dy, m.clock_date, ds, kDim);
+      // Pages: the next alarm or a running timer under the date, in the accent colour.
+      const int sub_y = date_y + df.height + 2 * gap;
+      if (!m.clock_alarm.empty() && clock_font::covers(df, m.clock_alarm) &&
+          clock_font::width(df, m.clock_alarm) <= avail(sub_y, sub_y + df.height))
+        clock_font::draw(panel, df, cx + dx - clock_font::width(df, m.clock_alarm) / 2, sub_y + dy, m.clock_alarm, kAccent, bg_);
+      draw_page_dots(panel, m);
       return;
     }
     panel.text(cx + dx - Canvas::text_width(m.clock_time, k) / 2, time_y + dy, m.clock_time, k, kText);
     if (Canvas::text_width(m.clock_date, ds) <= avail(date_y, date_y + Canvas::line_height(ds)))
       panel.text(cx + dx - Canvas::text_width(m.clock_date, ds) / 2, date_y + dy, m.clock_date, ds, kDim);
+  });
+}
+
+}  // namespace hg
+
+namespace hg {
+
+// Pages (`pages on`): a row of dots near the bottom of the glass, the current one in the accent.
+void Ui::draw_page_dots(Canvas& panel, const UiModel& m) {
+  if (m.page_count < 2) return;
+  const int s = layout_.scale;
+  const int r = 3 * s, gap = 6 * s;
+  const int n = m.page_count;
+  const int w = n * 2 * r + (n - 1) * gap;
+  const int x0 = panel_.width / 2 - w / 2 + r;
+  const int y = panel_.height - (panel_.round ? 36 * s : 10 * s);
+  for (int i = 0; i < n; ++i)
+    panel.fill_circle(x0 + i * (2 * r + gap), y, r, i == m.page_index ? kAccent : kFaint);
+}
+
+// The stopwatch page: the time large in the clock's glyphs, the latest laps under it, dimmed while
+// stopped. The time changes ten times a second: only its rows are repainted then.
+void Ui::draw_stopwatch(const UiModel& m) {
+  Hash h;
+  h.val(m.sw_running).val(m.page_index).val(m.page_count).add(m.hint).val(m.lang);
+  for (const auto& lap : m.sw_laps) h.add(lap);
+  const uint32_t key = h.get();
+  const clock_font::Face& tf = clock_font::time_face;
+  const clock_font::Face& df = clock_font::date_face;
+  const int s = layout_.scale;
+  const int W = panel_.width, H = panel_.height, cx = W / 2, cy = H / 2;
+  const int time_y = cy - tf.height / 2 - 20 * s;
+  const bool smooth = clock_font::covers(tf, m.sw_time) && clock_font::width(tf, m.sw_time) <= W - 40 * s;
+  const int time_h = smooth ? tf.height : Canvas::line_height(6);
+  auto draw_time = [&](Canvas& panel) {
+    const uint16_t ink = m.sw_running ? kText : kDim;
+    if (smooth)
+      clock_font::draw(panel, tf, cx - clock_font::width(tf, m.sw_time) / 2, time_y, m.sw_time, ink, bg_);
+    else
+      panel.text(cx - Canvas::text_width(m.sw_time, 6) / 2, time_y, m.sw_time, 6, ink);
+  };
+  if (valid_ && full_face_ == FullFace::Stopwatch && key == face_hash_) {
+    if (m.sw_time == sw_drawn_) return;
+    sw_drawn_ = m.sw_time;
+    each_window(time_y, time_y + time_h, [&](int a, int b) {
+      Canvas panel = panel_canvas();
+      panel.fill_rect(0, a, W, b - a, bg_);
+      draw_time(panel);
+    });
+    return;
+  }
+  full_face_ = FullFace::Stopwatch;
+  face_hash_ = key;
+  sw_drawn_ = m.sw_time;
+  valid_ = true;
+  each_window(0, H, [&](int, int) {
+    Canvas panel = panel_canvas();
+    panel.fill_rect(0, 0, W, H, bg_);
+    draw_time(panel);
+    int y = time_y + time_h + 10 * s;
+    for (const auto& lap : m.sw_laps) {
+      if (clock_font::covers(df, lap))
+        clock_font::draw(panel, df, cx - clock_font::width(df, lap) / 2, y, lap, kDim, bg_);
+      else
+        panel.text(cx - Canvas::text_width(lap, s + 1) / 2, y, lap, s + 1, kDim);
+      y += df.height + 6 * s;
+    }
+    if (!m.hint.empty() && m.sw_laps.empty())
+      panel.text(cx - Canvas::text_width(m.hint, s + 1) / 2, y, m.hint, s + 1, kDim);
+    draw_page_dots(panel, m);
+  });
+}
+
+// The level page: a bubble in a ring, green within half a degree of level, with crosshairs, and
+// the two tilts in degrees under it. The bubble moves towards the side that is higher.
+void Ui::draw_level(const UiModel& m) {
+  // Half-degree steps: the face repaints when the reading moves that far, not on sensor noise.
+  const int qx = m.level_x / 5, qy = m.level_y / 5;
+  const uint32_t key = Hash().val(qx).val(qy).val(m.level_zeroed).val(m.page_index).val(m.page_count).add(m.hint).get();
+  if (valid_ && full_face_ == FullFace::Level && key == face_hash_) return;
+  full_face_ = FullFace::Level;
+  face_hash_ = key;
+  valid_ = true;
+  const int s = layout_.scale;
+  const int W = panel_.width, H = panel_.height, cx = W / 2, cy = H / 2 - 24 * s;
+  const int R = std::min(W, H) * 26 / 100;        // the ring
+  const int br = std::max(8, R / 6);              // the bubble
+  constexpr int kFullScaleTenths = 150;           // 15 degrees puts the bubble at the ring
+  auto off = [&](int tenths) { return std::clamp(tenths, -kFullScaleTenths, kFullScaleTenths) * (R - br) / kFullScaleTenths; };
+  int bx = -off(m.level_x), by = off(m.level_y);
+  // Keep it inside the ring on the diagonals too.
+  const int64_t d2 = static_cast<int64_t>(bx) * bx + static_cast<int64_t>(by) * by, lim = R - br;
+  if (d2 > lim * lim) {
+    const int d = isqrt(d2);
+    bx = bx * lim / d;
+    by = by * lim / d;
+  }
+  const bool level = std::abs(m.level_x) <= 5 && std::abs(m.level_y) <= 5;
+  auto deg = [](int tenths) {
+    char buf[16];
+    std::snprintf(buf, sizeof buf, "%s%d.%d", tenths < 0 ? "-" : "", std::abs(tenths) / 10, std::abs(tenths) % 10);
+    return std::string(buf);
+  };
+  const std::string text = "X " + deg(m.level_x) + "   Y " + deg(m.level_y);
+  each_window(0, H, [&](int, int) {
+    Canvas panel = panel_canvas();
+    panel.fill_rect(0, 0, W, H, bg_);
+    panel.ring(cx, cy, R, 2 * s, kFaint);
+    panel.ring(cx, cy, br + 3 * s, s, kFaint);
+    panel.fill_rect(cx - R, cy, 2 * R, std::max(1, s / 2), kFaint);
+    panel.fill_rect(cx, cy - R, std::max(1, s / 2), 2 * R, kFaint);
+    panel.fill_circle(cx + bx, cy + by, br, level ? kGreen : kAccent);
+    const clock_font::Face& df = clock_font::date_face;
+    const int ty = cy + R + 12 * s;
+    if (clock_font::covers(df, text))
+      clock_font::draw(panel, df, cx - clock_font::width(df, text) / 2, ty, text, level ? kGreen : kText, bg_);
+    else
+      panel.text(cx - Canvas::text_width(text, s + 1) / 2, ty, text, s + 1, kText);
+    if (!m.hint.empty())
+      panel.text(cx - Canvas::text_width(m.hint, s) / 2, ty + df.height + 6 * s, m.hint, s, kDim);
+    draw_page_dots(panel, m);
   });
 }
 

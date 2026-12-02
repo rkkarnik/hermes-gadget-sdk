@@ -85,7 +85,7 @@ constexpr uint32_t kBackoffMs[] = {1000, 2000, 4000, 8000, 15000, 30000};
 constexpr size_t kBackoffSteps = sizeof(kBackoffMs) / sizeof(kBackoffMs[0]);
 
 const char* const kSettingKeys[] = {"name", "server", "token", "talk_mode", "volume", "brightness", "screen_timeout", "battery_display", "battery_estimate", "language", "wifi_ssid", "wifi_pass",
-                                    "face_down_sleep", "clock", "time_format", "touch_wake", "battery_alert", "battery_alert_sound", "charging_notice", "charging_sound", "charged_notice", "charged_sound", "double_home", "wake_talk", "touch_talk", "profile_grid", "wifi_deep_sleep", "animation", "sd_log", "clock_icon", "speak_line", "mascot", "agent_name"};
+                                    "face_down_sleep", "clock", "time_format", "touch_wake", "battery_alert", "battery_alert_sound", "charging_notice", "charging_sound", "charged_notice", "charged_sound", "double_home", "wake_talk", "touch_talk", "profile_grid", "wifi_deep_sleep", "animation", "sd_log", "clock_icon", "speak_line", "mascot", "agent_name", "pages"};
 
 // NVS limits storage keys to 15 characters; keep the public setting name unchanged.
 std::string_view setting_storage_key(std::string_view key) {
@@ -277,6 +277,7 @@ void App::load_settings() {
   mascot_ = setting("mascot", "on") != "off";
   agent_name_ = setting("agent_name", "Hermes");
   if (agent_name_.empty()) agent_name_ = "Hermes";
+  load_pages_settings();
   tailnet_on_ = profile_.tailnet && setting("tailnet", "off") == "on";
   tailnet_key_ = profile_.tailnet ? setting("ts_key") : std::string();
   if (face_down_) return;  // a face-down screen stays dark until the gadget is turned over
@@ -395,7 +396,8 @@ void App::begin() {
     add_action(std::move(lang));
   }
 
-  add_timer_actions();  // timer.start/status/cancel, beside the built-in actions
+  add_timer_actions();
+  add_alarm_actions();  // alarm.set/list/cancel: time-of-day alarms kept in storage  // timer.start/status/cancel, beside the built-in actions
   add_face_actions();   // face.set
   if (hal_.display) ui_ = std::make_unique<Ui>(*hal_.display);
   if (ui_ && profile_.faces && profile_.colour_face_alloc && !colour_) {
@@ -1636,7 +1638,7 @@ bool App::prompt_showing() const {
 
 bool App::touch_presses_talk() const {
   // Everywhere else TALK records, sends a tap-mode recording or flashes why it can't.
-  return touch_talk_ || settings_open() || prompt_showing() || (alarm_ && model_.screen == Screen::Alarm);
+  return (touch_talk_ && !page_showing()) || settings_open() || prompt_showing() || (alarm_ && model_.screen == Screen::Alarm);
 }
 
 bool App::prompt_armed(uint32_t pressed_at) const {
@@ -1899,6 +1901,11 @@ void App::on_button(Button button, bool pressed, bool touch) {
   if (alarm_ && model_.screen == Screen::Alarm && pressed) {
     dismiss_alarm();
     wake_buttons_ |= bit;
+    return;
+  }
+  // A page other than Hermes's takes TALK and CANCEL for its own (app_pages.cpp): nothing records there.
+  if (page_button(button, pressed)) {
+    update_model();
     return;
   }
   if (button == Button::Talk) {
@@ -2844,12 +2851,14 @@ void App::tick() {
   flush_sensors();
   flush_display_state();
   timer_tick();
+  pages_tick();
   perf_tick();
 
   if (t - frame_at_ >= kFrameMs) {
     frame_at_ = t;
     // The port's time of day feeds the clock face; read once per frame.
     wall_valid_ = hal_.system && hal_.system->wall_time(wall_);
+    alarms_tick();
     ++model_.frame;
     update_model();
   }
@@ -2868,6 +2877,8 @@ void App::update_model() {
   m.code.clear();
   m.clock_time.clear();
   m.clock_date.clear();
+  m.clock_alarm.clear();
+  m.page_count = 0;
   m.detail.clear();
   m.body.clear();
   m.body_scale = 0;
@@ -2992,7 +3003,7 @@ void App::update_model() {
     m.hint = tr(Msg::KeepPowerOn);
   } else if (alarm_) {
     m.screen = Screen::Alarm;
-    m.headline = tr(Msg::TimerDone);
+    m.headline = tr(alarm_is_day_ ? Msg::AlarmDone : Msg::TimerDone);
     m.detail = timer_label_;
     m.hint = profile_.touch_screen ? std::string(tr(Msg::TapScreenToStop)) : tr(Msg::ButtonToStop, {talk});
     m.flash = alarm_flash();
@@ -3269,7 +3280,8 @@ void App::update_model() {
       m.headline = interpret_label_;
       interpret_text(m);
     }
-    if (clock_showing_) clock_model(m);
+    if (pages_) page_model(m);
+    else if (clock_showing_) clock_model(m);
   }
   bool keeps_detail = m.screen == Screen::Pairing || m.screen == Screen::Boot || m.screen == Screen::Prompt ||
                       m.screen == Screen::Choice ||
@@ -3536,6 +3548,8 @@ std::string App::console(std::string_view raw) {
       return "@error speak_line must be on or off";
     if (key == "mascot" && !value.empty() && value != "on" && value != "off")
       return "@error mascot must be on or off";
+    if (key == "pages" && !value.empty() && value != "on" && value != "off")
+      return "@error pages must be on or off";
     if (key == "agent_name" && font::prefix(value, 16) != value.size())
       return "@error agent_name must be at most 16 characters";
     if (key == "tailnet" && !value.empty() && value != "on" && value != "off")

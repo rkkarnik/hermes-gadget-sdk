@@ -261,6 +261,9 @@ namespace hg::i18n {
   /* Timers */ \
   X(TimerLeft,              "Timer {0}") \
   X(TimerDone,              "TIMER DONE") \
+  X(AlarmDone,              "ALARM") \
+  X(StopwatchReady,         "Tap to start") \
+  X(LevelZeroed,            "Zeroed") \
   X(TapScreenToStop,        "Tap the screen to stop") \
   /* The resting clock's date: weekday, month and day, each name at most 3 letters */ \
   X(ClockDate,              "{0} {1} {2}") \

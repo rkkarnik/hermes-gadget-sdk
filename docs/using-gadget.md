@@ -209,6 +209,23 @@ Ask Hermes for a timer, for example "set a pasta timer for nine minutes". Hermes
 - **Other screens:** a card or an image from Hermes replaces the alarm. When Hermes starts to speak, the beeps stop and the alarm stays. A question from Hermes goes first: the alarm steps back and returns, ringing, once you answer the question or it expires. A timer that ends during a recording waits until the recording ends.
 - **Limits:** one timer runs at a time, and a new timer replaces it. The timer keeps counting when the connection to Hermes drops. It lives in the device's memory, so a restart or power cut forgets it. The end of a timer does not interrupt Hermes: the device sends a `timer.done` event that the plugin only logs.
 
+## Alarms
+
+Ask Hermes for an alarm at a time of day, for example "wake me at 6:45 on weekdays" or "remind me at 3 pm". Hermes sets it with the `alarm.set` action, in the device's local time (the `timezone` setting). An alarm can ring once, daily, on weekdays, at weekends, or on named days such as Monday, Wednesday and Friday. The device holds up to 10, kept in its storage, so they survive a restart and a power cut. Hermes can list them (`alarm.list`) and remove one or all of them (`alarm.cancel`).
+
+At its minute an alarm rings like a timer: the screen shows ALARM and the alarm's name, the speaker beeps for a minute, and a press, a tap or a swipe stops it. An alarm set to ring once is removed after it rings. The device also sends an `alarm.ring` event that the plugin only logs. An alarm needs the device's clock, which it sets from the network: one due while the device has no time does not ring. The device checks alarms once a minute while it runs, and an alarm for the minute the device starts in is skipped.
+
+## Pages
+
+`set pages on` (off by default) makes the idle screen one of four pages. Swipe from right to left for the next page and from left to right for the one before; they wrap around, and dots near the bottom show which page is up.
+
+- **Clock** (home): the time and the date, and under them the next alarm within a day, or a running timer's time left with its arc around the edge. A tap or the TALK key opens the Hermes page.
+- **Hermes:** the usual Ready screen, and the only page where holding the screen, a tap in tap-to-talk mode or the TALK key records.
+- **Stopwatch:** a tap or TALK starts and stops it. While it runs, CANCEL (or a swipe down) takes a lap; stopped, it resets. The latest three laps show under the time. It keeps running on the other pages, but it lives in memory, so a restart forgets it.
+- **Level:** a bubble moves towards the higher side, green within half a degree of level, with the two tilts in degrees below. A tap or TALK takes the current tilt as level, until the next restart. It needs a board with a motion sensor.
+
+The Hermes and Level pages go back to the Clock after the resting clock's delay (the `clock` setting), or after a minute when that setting is 0. The Stopwatch stays. A question, a reply, a card, an alarm or the settings menu still comes up over any page, and when Hermes speaks or a turn starts, the Hermes page comes to the front. With pages on, the sideways swipes no longer open widgets or the profile grid; the grid is still in Settings. Holding the screen title still opens Settings from the Hermes page.
+
 ## Resting clock
 
 Any board with a display can show a large clock when there is nothing else on the screen: an idle Ready screen, online and paired, after `clock` seconds of rest. It is off by default. Turn it on with the **Clock face** settings item (Off, 30 s, 1 min, 2 min, 5 min) or on the console with `set clock 60` (0 turns it off, or 5..3600 seconds).

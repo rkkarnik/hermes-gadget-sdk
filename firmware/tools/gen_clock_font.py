@@ -18,8 +18,8 @@ from PIL import Image, ImageDraw, ImageFont
 
 FACES = [
     # name, file, characters, target height of "0" (time) or "H" (date) in pixels
-    ("time", "InterDisplay-Regular.otf", "0123456789:", 72, "0"),
-    ("date", "InterDisplay-Regular.otf", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ", 20, "H"),
+    ("time", "InterDisplay-Regular.otf", "0123456789:.", 72, "0"),
+    ("date", "InterDisplay-Regular.otf", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 :.-", 20, "H"),
 ]
 
 
@@ -70,7 +70,7 @@ def main() -> None:
                 if ch.isdigit():
                     g["x"] += (cell - g["adv"]) // 2
                     g["adv"] = cell
-                else:
+                elif ch == ":":
                     pad = cell // 5
                     g["x"] += pad
                     g["adv"] += 2 * pad
