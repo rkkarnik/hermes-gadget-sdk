@@ -8,7 +8,7 @@ coverage, two pixels a byte, high nibble first.
 
     python3 firmware/tools/gen_clock_font.py --font-dir /usr/share/fonts/opentype/inter
 
-Two faces: `time` (Light, digits and colon, 72 px digit height) and `date` (Regular,
+Two faces: `time` (Regular, digits and colon, 72 px digit height) and `date` (Regular,
 A-Z, 0-9 and space, 20 px cap height). Regenerate after changing either.
 """
 import argparse
@@ -18,7 +18,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 FACES = [
     # name, file, characters, target height of "0" (time) or "H" (date) in pixels
-    ("time", "InterDisplay-Light.otf", "0123456789:", 72, "0"),
+    ("time", "InterDisplay-Regular.otf", "0123456789:", 72, "0"),
     ("date", "InterDisplay-Regular.otf", "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 ", 20, "H"),
 ]
 
