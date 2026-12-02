@@ -11026,3 +11026,16 @@ TEST("interpret: an owner's notice and working-state phrase are gone when the mo
   CHECK(r.app.model().detail.find("bank") == std::string::npos);
   CHECK(r.app.model().body.find("bank") == std::string::npos);
 }
+
+TEST("agent_name: the Ready greeting and the reply header use it; Hermes stays the default") {
+  Rig r;
+  r.bring_online(true);
+  CHECK_EQ(r.app.model().screen, hg::Screen::Ready);
+  CHECK_EQ(r.app.model().headline, std::string("Hi, I'm Hermes"));
+  CHECK_EQ(r.app.console("set agent_name Juno"), std::string("@ok agent_name"));
+  CHECK_EQ(r.app.model().headline, std::string("Hi, I'm Juno"));
+  CHECK_EQ(r.app.console("set agent_name abcdefghijklmnopq"),
+           std::string("@error agent_name must be at most 16 characters"));
+  CHECK_EQ(r.app.console("set agent_name"), std::string("@ok agent_name"));
+  CHECK_EQ(r.app.model().headline, std::string("Hi, I'm Hermes"));
+}

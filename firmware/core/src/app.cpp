@@ -85,7 +85,7 @@ constexpr uint32_t kBackoffMs[] = {1000, 2000, 4000, 8000, 15000, 30000};
 constexpr size_t kBackoffSteps = sizeof(kBackoffMs) / sizeof(kBackoffMs[0]);
 
 const char* const kSettingKeys[] = {"name", "server", "token", "talk_mode", "volume", "brightness", "screen_timeout", "battery_display", "battery_estimate", "language", "wifi_ssid", "wifi_pass",
-                                    "face_down_sleep", "clock", "time_format", "touch_wake", "battery_alert", "battery_alert_sound", "charging_notice", "charging_sound", "charged_notice", "charged_sound", "double_home", "wake_talk", "touch_talk", "profile_grid", "wifi_deep_sleep", "animation", "sd_log", "clock_icon", "speak_line", "mascot"};
+                                    "face_down_sleep", "clock", "time_format", "touch_wake", "battery_alert", "battery_alert_sound", "charging_notice", "charging_sound", "charged_notice", "charged_sound", "double_home", "wake_talk", "touch_talk", "profile_grid", "wifi_deep_sleep", "animation", "sd_log", "clock_icon", "speak_line", "mascot", "agent_name"};
 
 // NVS limits storage keys to 15 characters; keep the public setting name unchanged.
 std::string_view setting_storage_key(std::string_view key) {
@@ -275,6 +275,8 @@ void App::load_settings() {
   clock_icon_ = setting("clock_icon", "on") != "off";
   speak_line_ = setting("speak_line", "off") == "on";
   mascot_ = setting("mascot", "on") != "off";
+  agent_name_ = setting("agent_name", "Hermes");
+  if (agent_name_.empty()) agent_name_ = "Hermes";
   tailnet_on_ = profile_.tailnet && setting("tailnet", "off") == "on";
   tailnet_key_ = profile_.tailnet ? setting("ts_key") : std::string();
   if (face_down_) return;  // a face-down screen stays dark until the gadget is turned over
@@ -2966,7 +2968,7 @@ void App::update_model() {
   if (phase_ == Phase::Boot) {
     m.screen = Screen::Boot;
     m.hero = true;
-    m.headline = "Hermes";
+    m.headline = agent_name_;
     m.detail = tr(Msg::StartingFirmware, {profile_.firmware});
     m.hint = device_id_;
   } else if (ota_ == Ota::Receiving || ota_ == Ota::Restarting) {
@@ -3177,7 +3179,7 @@ void App::update_model() {
     m.hint = profile_.touch_screen ? std::string(tr(Msg::SwipeDownToClose)) : tr(Msg::ButtonToClose, {cancel});
   } else if (overlay_ == Overlay::Card) {
     m.screen = Screen::Card;
-    m.headline = card_title_.empty() ? "Hermes" : card_title_;
+    m.headline = card_title_.empty() ? agent_name_ : card_title_;
     m.hint = tr(Msg::ButtonToClose, {cancel});
     // A short card is a caption under the mascot; a long one gets the text layout and pages, as
     // does a structured one (a list, a progress bar or a code).
@@ -3208,7 +3210,7 @@ void App::update_model() {
     m.screen = Screen::Responding;
     // In interpreter mode the label stays while the translation is spoken: it names who speaks
     // next, and that person may answer before the speech has ended.
-    m.headline = interpret_ ? interpret_label_.c_str() : m.speaking ? tr(Msg::Speaking) : "Hermes";
+    m.headline = interpret_ ? interpret_label_.c_str() : m.speaking ? tr(Msg::Speaking) : agent_name_.c_str();
     m.detail = status_;
     m.body = reply_;
     m.hint = profile_.touch_screen && touch_talk_ ? std::string(tr(Msg::HoldToReply)) : tr(Msg::ButtonToReply, {talk});
@@ -3241,6 +3243,7 @@ void App::update_model() {
     if (m.hero) {
       const bool switching = agent_profiles_.size() > 1;
       m.headline = switching && agent_profile_ != "default" ? tr(Msg::ProfileGreeting, {agent_profile_name()})
+                         : agent_name_ != "Hermes" ? tr(Msg::ProfileGreeting, {agent_name_})
                                                             : std::string(tr(Msg::HiImHermes));
       m.detail = tr(reply_.empty() || !profile_.has_scroll_buttons ? Msg::AskMeAnything : Msg::UpShowsLastReply);
       const bool sessions = dashboard_ready_ && can_open_dashboard() && reply_.empty();
@@ -3533,6 +3536,8 @@ std::string App::console(std::string_view raw) {
       return "@error speak_line must be on or off";
     if (key == "mascot" && !value.empty() && value != "on" && value != "off")
       return "@error mascot must be on or off";
+    if (key == "agent_name" && font::prefix(value, 16) != value.size())
+      return "@error agent_name must be at most 16 characters";
     if (key == "tailnet" && !value.empty() && value != "on" && value != "off")
       return "@error tailnet must be on or off";
     if (key == "ts_key" && !value.empty() && !valid_tailnet_key(value))
