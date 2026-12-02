@@ -1,5 +1,7 @@
 #include "hg/ui.hpp"
 
+#include "hg/clock_font.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -2653,7 +2655,30 @@ void Ui::draw_clock(const UiModel& m) {
 
     int k = 0, ds = 0, time_y = 0, date_y = 0, face_y = -1;
     mascot::Bitmap face{};
-    if (panel_.round) {
+    // Round panels draw the time (and the date, where its letters are covered) in the
+    // anti-aliased clock font when it fits; anything else falls back to the 5x7 font.
+    const clock_font::Face& tf = clock_font::time_face;
+    const clock_font::Face& df = clock_font::date_face;
+    const int ty_smooth = cy - tf.height / 2;
+    const bool smooth = panel_.round && clock_font::covers(tf, m.clock_time) &&
+                        clock_font::width(tf, m.clock_time) <= avail(ty_smooth, ty_smooth + tf.height);
+    const int dy_smooth = ty_smooth + tf.height + 2 * gap + df.height / 2;
+    const bool smooth_date = smooth && clock_font::covers(df, m.clock_date) &&
+                             clock_font::width(df, m.clock_date) <= avail(dy_smooth, dy_smooth + df.height);
+    if (smooth) {
+      time_y = ty_smooth;
+      date_y = smooth_date ? dy_smooth : ty_smooth + tf.height + 2 * gap;
+      if (!smooth_date) ds = date_scale_at(date_y);
+      k = -1;  // the smooth font: no 5x7 scale
+      for (int size : {96, 64}) {
+        const mascot::Bitmap b = face_at(size);
+        const int y = 2 * (time_y - size) / 3;
+        if (!b.bits || y < margin || time_y - (y + size) < gap || avail(y, y + size) < size) continue;
+        face = b;
+        face_y = y;
+        break;
+      }
+    } else if (panel_.round) {
       for (int kk = 10; kk >= 1 && !k; --kk) {
         const int lh = Canvas::line_height(kk);
         const int ty = cy - (7 * kk) / 2;  // the digits span 7k rows: centred on the glass centre
@@ -2716,6 +2741,14 @@ void Ui::draw_clock(const UiModel& m) {
     }
 
     if (face_y >= 0) draw_face(panel, cx + dx - face.size / 2, face_y + dy, face, m.face, kText);
+    if (smooth) {
+      clock_font::draw(panel, tf, cx + dx - clock_font::width(tf, m.clock_time) / 2, time_y + dy, m.clock_time, kText, bg_);
+      if (smooth_date)
+        clock_font::draw(panel, df, cx + dx - clock_font::width(df, m.clock_date) / 2, date_y + dy, m.clock_date, kDim, bg_);
+      else if (ds && Canvas::text_width(m.clock_date, ds) <= avail(date_y, date_y + Canvas::line_height(ds)))
+        panel.text(cx + dx - Canvas::text_width(m.clock_date, ds) / 2, date_y + dy, m.clock_date, ds, kDim);
+      return;
+    }
     panel.text(cx + dx - Canvas::text_width(m.clock_time, k) / 2, time_y + dy, m.clock_time, k, kText);
     if (Canvas::text_width(m.clock_date, ds) <= avail(date_y, date_y + Canvas::line_height(ds)))
       panel.text(cx + dx - Canvas::text_width(m.clock_date, ds) / 2, date_y + dy, m.clock_date, ds, kDim);

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Round panels draw the resting clock's time and date in anti-aliased Inter Display glyphs (tabular digits, 72 px) instead of the scaled 5x7 font, falling back to it for text the glyphs don't cover or that doesn't fit. Host-rendered only; not yet seen on a board.
 - `mascot off` leaves the face off the hero screens: the caption moves to the middle of the glass and the ring alone shows listening, thinking and speaking. Host tests only.
 - Two display settings for a quieter round face. `clock_icon off` leaves the resting clock with the time and the date and no face above them. `speak_line on` replaces the speaking comet on round panels with a horizontal level line under the caption that widens with the reply's loudness; the level is each received audio packet's RMS, eased down by a quarter a packet. Host tests only; not yet run on a board.
 

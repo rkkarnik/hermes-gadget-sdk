@@ -9,6 +9,8 @@ set(HG_CORE_SOURCES
     src/app_timer.cpp
     src/app_face.cpp
     src/canvas.cpp
+    src/clock_font.cpp
+    src/clock_font_data.cpp
     src/crypto.cpp
     src/font5x7.cpp
     src/font_cjk.cpp
