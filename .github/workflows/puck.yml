@@ -39,6 +39,12 @@ jobs:
       - name: Package
         working-directory: firmware/esp32
         run: python tools/package_release.py --board m5stack-stopwatch --out dist
+      - name: Name the files after the commit
+        working-directory: firmware/esp32/dist
+        run: |
+          short="${GITHUB_SHA::7}"
+          for f in hermes-gadget-m5stack-stopwatch-*.bin; do mv "$f" "${f%.bin}-$short.bin"; done
+          ls -l
       - name: Keep the images
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7
         with:
