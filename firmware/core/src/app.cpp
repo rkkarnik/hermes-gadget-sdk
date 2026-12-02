@@ -85,7 +85,7 @@ constexpr uint32_t kBackoffMs[] = {1000, 2000, 4000, 8000, 15000, 30000};
 constexpr size_t kBackoffSteps = sizeof(kBackoffMs) / sizeof(kBackoffMs[0]);
 
 const char* const kSettingKeys[] = {"name", "server", "token", "talk_mode", "volume", "brightness", "screen_timeout", "battery_display", "battery_estimate", "language", "wifi_ssid", "wifi_pass",
-                                    "face_down_sleep", "clock", "time_format", "touch_wake", "battery_alert", "battery_alert_sound", "charging_notice", "charging_sound", "charged_notice", "charged_sound", "double_home", "wake_talk", "touch_talk", "profile_grid", "wifi_deep_sleep", "animation", "sd_log", "clock_icon", "speak_line"};
+                                    "face_down_sleep", "clock", "time_format", "touch_wake", "battery_alert", "battery_alert_sound", "charging_notice", "charging_sound", "charged_notice", "charged_sound", "double_home", "wake_talk", "touch_talk", "profile_grid", "wifi_deep_sleep", "animation", "sd_log", "clock_icon", "speak_line", "mascot"};
 
 // NVS limits storage keys to 15 characters; keep the public setting name unchanged.
 std::string_view setting_storage_key(std::string_view key) {
@@ -274,6 +274,7 @@ void App::load_settings() {
   clock_24h_ = setting("time_format", "24h") != "12h";
   clock_icon_ = setting("clock_icon", "on") != "off";
   speak_line_ = setting("speak_line", "off") == "on";
+  mascot_ = setting("mascot", "on") != "off";
   tailnet_on_ = profile_.tailnet && setting("tailnet", "off") == "on";
   tailnet_key_ = profile_.tailnet ? setting("ts_key") : std::string();
   if (face_down_) return;  // a face-down screen stays dark until the gadget is turned over
@@ -2891,6 +2892,7 @@ void App::update_model() {
   m.out_level = out_level_;
   m.speak_line = speak_line_;
   m.clock_icon = clock_icon_;
+  m.mascot = mascot_;
   m.color_test = false;
   m.settings_hold = settings_hold_live();
   m.timer_permille = timer_permille();
@@ -3529,6 +3531,8 @@ std::string App::console(std::string_view raw) {
       return "@error clock_icon must be on or off";
     if (key == "speak_line" && !value.empty() && value != "on" && value != "off")
       return "@error speak_line must be on or off";
+    if (key == "mascot" && !value.empty() && value != "on" && value != "off")
+      return "@error mascot must be on or off";
     if (key == "tailnet" && !value.empty() && value != "on" && value != "off")
       return "@error tailnet must be on or off";
     if (key == "ts_key" && !value.empty() && !valid_tailnet_key(value))

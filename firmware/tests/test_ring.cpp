@@ -904,3 +904,25 @@ TEST("ring: with speak_line on, speaking has no comet and a level line widens wi
   CHECK(row > loud.h / 2);  // under the caption, in the lower half of the glass
   CHECK(lit_width(loud, row) > 2 * lit_width(quiet, row));  // louder is wider
 }
+
+TEST("hero: with mascot off the face is not drawn and the caption sits in the middle of the glass") {
+  auto ink = [](const Panel& p) {
+    size_t n = 0;
+    for (int y = 0; y < p.h; ++y)
+      for (int x = 0; x < p.w; ++x)
+        if (p.at(x, y) != p.bg()) ++n;
+    return n;
+  };
+  Panel with(466, 466), without(466, 466);
+  hg::UiModel m = ring_model(Screen::Ready, 0);
+  m.headline = "Ready";
+  with.ui.render(m);
+  m.mascot = false;
+  without.ui.render(m);
+  CHECK(ink(without) + 2000 < ink(with));  // the face's lines are gone
+  int top = -1;
+  for (int y = 0; y < without.h && top < 0; ++y)
+    for (int x = 0; x < without.w; ++x)
+      if (without.at(x, y) != without.bg() && y > without.h / 4) { top = y; break; }
+  CHECK(top > without.h / 3);  // the caption is no longer pushed below a face
+}

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `mascot off` leaves the face off the hero screens: the caption moves to the middle of the glass and the ring alone shows listening, thinking and speaking. Host tests only.
 - Two display settings for a quieter round face. `clock_icon off` leaves the resting clock with the time and the date and no face above them. `speak_line on` replaces the speaking comet on round panels with a horizontal level line under the caption that widens with the reply's loudness; the level is each received audio packet's RMS, eased down by a quarter a packet. Host tests only; not yet run on a board.
 
 - A partial physical report for the ESP32-S3-BOX-3 (ILI9342/GT911 revision, one unit, from craftyshaun): boot, both codecs, pairing across a reboot, complete voice turns, multiple profiles and profile pictures work, and the GT911 read without errors (touch coordinates not checked). The port stays experimental. [Hardware validation](docs/hardware-validation.md#espressif-esp32-s3-box-3-partial-physical-report) (#335)

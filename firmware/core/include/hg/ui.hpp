@@ -109,6 +109,7 @@ struct UiModel {
   uint8_t out_level = 0;    // the reply's loudness 0..100 (speak_line)
   bool speak_line = false;  // round panels: a level line under the caption while Hermes speaks, no comet
   bool clock_icon = true;   // the resting clock shows the face above the time
+  bool mascot = true;       // hero screens draw the face; off leaves the caption and the ring
   bool color_test = false;
   bool settings_hold = true;  // round panels draw the settings target only while holding it works
   // Battery level, in the top bar (round panels: centred at the top edge, above

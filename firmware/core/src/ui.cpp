@@ -663,7 +663,7 @@ void Ui::draw_frame(const UiModel& m) {
       hash_[i] = hashes[i];
     }
     uint32_t stat = Hash().val(m.screen).add(m.headline).add(m.detail).add(m.yes).add(m.no).val(m.caption_lines)
-                        .val(m.name_target).add(m.face ? m.face->hash : std::string()).get();
+                        .val(m.name_target).add(m.face ? m.face->hash : std::string()).val(m.mascot).get();
     uint32_t anim = hero_anim_key(m);
     int y0 = y_header, y1 = y_bottom;
     bool redraw = !valid_ || !hero_valid_ || stat != hero_static_;
@@ -1953,8 +1953,10 @@ void Ui::draw_hero(Canvas& c, const UiModel& m) {
   const HeroGeom g = hero_geom(m);
   const int size = g.size, mx = g.x, my = g.y;
   const mascot::Anchors& a = mascot::anchors(m.face);
-  const mascot::Bitmap b = mascot::pick(size, mascot_frame(m), m.face);
-  draw_face(c, mx, my, b, m.face, kText);
+  if (m.mascot) {
+    const mascot::Bitmap b = mascot::pick(size, mascot_frame(m), m.face);
+    draw_face(c, mx, my, b, m.face, kText);
+  }
   const int stroke = std::max(2, size / 48);
   auto waves = [&](int cx, int cy, int dir, int lit, int phase, uint16_t on, uint16_t dim, int r0) {
     for (int i = 0; i < 3; ++i) {
@@ -1973,7 +1975,8 @@ void Ui::draw_hero(Canvas& c, const UiModel& m) {
       c.fill_circle(tx + i * gap, ty - i * gap / 2, r, i == active ? on : dim);
     }
   };
-  switch (m.screen) {
+  // mascot off: no face, so none of the marks drawn around her either (the ring carries the state).
+  switch (m.mascot ? m.screen : (m.screen == Screen::Responding ? Screen::Responding : Screen::Ready)) {
     case Screen::Listening: {
       int lit = 1 + std::min(2, m.level / 34);
       waves(mx + size * a.ear_cup.x / 1000, my + size * a.ear_cup.y / 1000, +1, lit,
@@ -1988,7 +1991,7 @@ void Ui::draw_hero(Canvas& c, const UiModel& m) {
         const int max_half = w * 3 / 10, half = std::max(2 * s, max_half * std::min<int>(100, m.out_level) / 100);
         c.fill_rect(w / 2 - max_half, ly, 2 * max_half, lt, kAccentDim);
         c.fill_rect(w / 2 - half, ly, 2 * half, lt, kAccent);
-      } else if (m.speaking) {
+      } else if (m.speaking && m.mascot) {
         // Start outside the face outline so the waves read as sound, not as lines on her cheek.
         waves(mx + size * a.mouth.x / 1000, my + size * a.mouth.y / 1000, -1, 3,
               static_cast<int>((m.frame / 2) % 3), kAccent, kAccentDim, 130);
@@ -2001,7 +2004,7 @@ void Ui::draw_hero(Canvas& c, const UiModel& m) {
     case Screen::Updating: dots(kAccent, kAccentDim, m.animate); break;
     default: break;
   }
-  if (expression(m) != mascot::Expression::Neutral) draw_mark(c, m, mark_rect(g, a));
+  if (m.mascot && expression(m) != mascot::Expression::Neutral) draw_mark(c, m, mark_rect(g, a));
 
   if (const Rect r = name_rect(m); r.w) {
     c.fill_round_rect(r.x, r.y, r.w, r.h, 3 * s, kBar);
@@ -2011,6 +2014,10 @@ void Ui::draw_hero(Canvas& c, const UiModel& m) {
   const int cols = layout_.hero_cols;
   std::string head = fit(m.headline, m.name_target ? layout_.name_cols : cols);
   int cy = g.caption_y + std::max(0, g.name_h - (2 * lh + s)) / 2;
+  if (!m.mascot && m.yes.empty() && m.no.empty()) {  // no face above: centre the caption on the glass
+    const int block = lh * (1 + static_cast<int>(g.detail.size()));
+    cy = std::max(y0, (y0 + y1 - block) / 2);
+  }
   c.text((w - Canvas::text_width(head, s)) / 2, cy, head, s, caption_color(m.screen));
   for (const auto& line : g.detail) {
     cy += lh;

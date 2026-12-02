@@ -698,6 +698,7 @@ class App {
   bool clock_24h_ = true;        // the `time_format` setting
   bool clock_icon_ = true;       // the `clock_icon` setting: the face above the resting clock
   bool speak_line_ = false;      // the `speak_line` setting: a level line for replies (round panels)
+  bool mascot_ = true;           // the `mascot` setting: the face on the hero screens
   uint8_t out_level_ = 0;        // the reply's loudness 0..100, while speak_line is on
   bool clock_showing_ = false;   // the clock face is up (App::clock_tick)
   uint32_t clock_rest_at_ = 0;   // when the last block on the clock ended; rest counts from the later of this and activity_at_
