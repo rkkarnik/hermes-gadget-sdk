@@ -1193,6 +1193,10 @@ BoardConfig make() {
   b.buttons = {1, 2, -1, -1};  // blue (KEYB) talks, yellow (KEYA) cancels
   b.talk_label = "Blue";
   b.cancel_label = "Yellow";
+  // Light sleep while dozing: the touch controller has no interrupt line, so the loop wakes
+  // every 100 ms to poll it and the keys, as on the AMOLED-1.75C. The M5IOE1 and M5PM1
+  // keep their outputs through the ESP32's sleep. `light_sleep off` turns it off.
+  b.light_sleep = true;
   return b;
 }
 #elif CONFIG_HG_BOARD_T_DISPLAY_S3

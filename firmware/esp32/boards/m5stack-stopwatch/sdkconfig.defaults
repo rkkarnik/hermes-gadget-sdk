@@ -15,6 +15,21 @@ CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
 # CONFIG_ESP_CONSOLE_UART_DEFAULT is not set
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 CONFIG_HG_BOARD_STOPWATCH=y
+# Battery life: scale the CPU down to 80 MHz when idle (see app_main). Without this the
+# chip ran at 240 MHz throughout, screen off included, and a full cell lasted about 2.5 h.
+CONFIG_PM_ENABLE=y
+# Light sleep while dozing (on battery, screen off, idle; see EspSystem::enable_doze). The
+# `light_sleep off` setting turns it off at the next start, keeping the 80 MHz idle.
+CONFIG_FREERTOS_USE_TICKLESS_IDLE=y
+# Never while a USB host is connected: the serial console stops working under light sleep.
+CONFIG_USJ_NO_AUTO_LS_ON_CONNECTION=y
+# Wi-Fi wakes for each beacon from light sleep on the slow clock's timing. The board has no
+# 32 kHz crystal on the ESP32, so use the steadier 17.5 MHz / 256 oscillator, as the
+# Waveshare AMOLED-1.75C does.
+# CONFIG_RTC_CLK_SRC_INT_RC is not set
+CONFIG_RTC_CLK_SRC_INT_8MD256=y
+# Counts light sleep for the log line that ends each doze (EspSystem::set_dozing).
+CONFIG_PM_LIGHT_SLEEP_CALLBACKS=y
 
 # TCP windows for links with a long round trip (a phone hotspot): 5,760 B capped
 # a connection near 33 KB/s at 175 ms, below 24 kHz audio's 48 KB/s.

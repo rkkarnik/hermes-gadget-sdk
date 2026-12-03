@@ -464,7 +464,11 @@ extern "C" void app_main(void) {
   esp_pm_config_t pm = {};
   pm.max_freq_mhz = CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ;
   pm.min_freq_mhz = 80;
-  pm.light_sleep_enable = board.light_sleep && g_system.enable_doze();
+  // The `light_sleep` setting (on by default) can turn it off, read once at start.
+  const auto light_sleep_setting = g_storage.get("light_sleep");
+  const bool light_sleep_allowed = !light_sleep_setting || *light_sleep_setting != "off";
+  pm.light_sleep_enable = board.light_sleep && light_sleep_allowed && g_system.enable_doze();
+  if (board.light_sleep && !light_sleep_allowed) ESP_LOGI(TAG, "light sleep off (setting); the CPU still drops to 80 MHz when idle");
   if (esp_pm_configure(&pm) != ESP_OK) ESP_LOGW(TAG, "power management unavailable; the CPU stays at full speed");
 #endif
   g_updater.expect_board(board.name);
